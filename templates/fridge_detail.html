@@ -42,8 +42,7 @@
     <div class="admin-actions">
       <a class="button secondary" href="{{ url_for('admin.edit_fridge', fridge_id=fridge['id']) }}">Edit</a>
       <form class="inline" method="post" action="{{ url_for('admin.delete_fridge', fridge_id=fridge['id']) }}"
-            data-name="{{ fridge['name'] }}"
-            onsubmit="return confirm('Delete ' + this.dataset.name + '? This cannot be undone.');">
+            data-confirm="Delete {{ fridge['name'] }}? This cannot be undone.">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <button type="submit" class="danger">Delete</button>
       </form>
@@ -55,6 +54,9 @@
       {% if average %}<span class="rating-summary">★ {{ average }} <span class="muted">({{ rating_count }} rating{% if rating_count != 1 %}s{% endif %})</span></span>{% endif %}
     </h2>
 
+    {% if review_total > reviews|length %}
+      <p class="muted">Showing the newest {{ reviews|length }} of {{ review_total }} reviews.</p>
+    {% endif %}
     {% for r in reviews %}
       <article class="review">
         <header>
@@ -65,13 +67,13 @@
         <p class="description">{{ r['body'] }}</p>
         <div class="review-actions">
           <form class="inline" method="post" action="{{ url_for('community.report_review', review_id=r['id']) }}"
-                onsubmit="return confirm('Report this review as inappropriate? Reviews reported by {{ report_threshold }} people are hidden automatically.');">
+                data-confirm="Report this review as inappropriate? Reviews reported by {{ report_threshold }} people are hidden automatically.">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <button type="submit" class="link small muted-link">Report</button>
           </form>
           {% if g.user %}
             <form class="inline" method="post" action="{{ url_for('admin.delete_review', review_id=r['id']) }}"
-                  onsubmit="return confirm('Delete this review?');">
+                  data-confirm="Delete this review?">
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
               <input type="hidden" name="next" value="{{ url_for('fridge_detail', fridge_id=fridge['id']) }}#reviews">
               <button type="submit" class="link small danger-link">Delete</button>

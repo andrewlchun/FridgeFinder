@@ -1,5 +1,8 @@
 import os
+import re
 import sqlite3
+
+from flask import g, has_app_context
 
 DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fridgefinder.db")
 
@@ -63,6 +66,21 @@ CREATE TABLE IF NOT EXISTS review_reports (
     PRIMARY KEY (review_id, visitor_hash)
 );
 
+-- Failed logins, for throttling password guessing (see auth.py).
+CREATE TABLE IF NOT EXISTS login_attempts (
+    key        TEXT NOT NULL,   -- hashed visitor, or hashed visitor + username
+    created_at REAL NOT NULL    -- unix time
+);
+CREATE INDEX IF NOT EXISTS login_attempts_key ON login_attempts (key, created_at);
+
+-- Indexes for the common lookups.
+CREATE INDEX IF NOT EXISTS fridges_city_name ON fridges (city, name);
+CREATE INDEX IF NOT EXISTS fridges_status ON fridges (status);
+DROP INDEX IF EXISTS reviews_fridge;
+CREATE INDEX IF NOT EXISTS reviews_fridge_recent ON reviews (fridge_id, status, created_at);
+CREATE INDEX IF NOT EXISTS reviews_visitor ON reviews (visitor_hash, created_at);
+CREATE INDEX IF NOT EXISTS submissions_visitor ON submissions (visitor_hash, created_at);
+
 CREATE TABLE IF NOT EXISTS users (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
     username      TEXT NOT NULL UNIQUE COLLATE NOCASE,
@@ -73,6 +91,12 @@ CREATE TABLE IF NOT EXISTS users (
 """
 
 # Columns added after the first version; added to older databases on startup.
+NEW_SUBMISSION_COLUMNS = {
+    # So "Save edits for later" in the admin queue keeps these too.
+    "status": "TEXT",
+    "source": "TEXT",
+    "last_verified": "TEXT",
+}
 NEW_FRIDGE_COLUMNS = {
     "latitude": "REAL",
     "longitude": "REAL",
@@ -103,22 +127,62 @@ DEFAULT_ADMIN_USERNAME = "administrator"
 DEFAULT_ADMIN_PASSWORD = "Password123"
 
 
-def get_db():
-    """Open a connection whose rows can be read like dicts (row['name'])."""
-    conn = sqlite3.connect(DB_PATH)
+_IDENTIFIER_RE = re.compile(r"^[a-z_][a-z0-9_]*$")
+
+
+def identifiers(*names):
+    """Guard for the few places SQL text is built from column or table names
+    (values always go in as ? parameters). Names come from constants in the
+    code; this refuses anything that isn't a plain identifier, so user input
+    can never end up in SQL text even if a later change slips."""
+    for name in names:
+        if not isinstance(name, str) or not _IDENTIFIER_RE.match(name):
+            raise ValueError(f"Not a safe SQL identifier: {name!r}")
+    return names
+
+
+def _connect():
+    conn = sqlite3.connect(DB_PATH, timeout=5)  # wait up to 5s if another request is writing
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")  # so deleting a fridge deletes its reviews
     return conn
 
 
+def get_db():
+    """The database connection for this request (opened once, reused, and
+    closed automatically when the request ends). Outside a request, a new
+    connection the caller must close."""
+    if not has_app_context():
+        return _connect()
+    if "db" not in g:
+        g.db = _connect()
+    return g.db
+
+
+def close_db(error=None):
+    db = g.pop("db", None)
+    if db is not None:
+        if error is not None:
+            db.rollback()  # never leave half a change behind after an error
+        db.close()
+
+
+def _add_missing_columns(conn, table, columns):
+    identifiers(table, *columns)
+    existing = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}
+    for column, col_type in columns.items():
+        if column not in existing:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {col_type}")
+
+
 def init_db():
     """Create the tables (upgrading older ones), and add sample fridges if empty."""
-    conn = get_db()
+    conn = _connect()
+    # WAL lets pages be read while another request is writing.
+    conn.execute("PRAGMA journal_mode = WAL")
+    _add_missing_columns_before_indexes(conn)
     conn.executescript(SCHEMA)
-    existing = {row["name"] for row in conn.execute("PRAGMA table_info(fridges)")}
-    for column, col_type in NEW_FRIDGE_COLUMNS.items():
-        if column not in existing:
-            conn.execute(f"ALTER TABLE fridges ADD COLUMN {column} {col_type}")
+    _add_missing_columns(conn, "submissions", NEW_SUBMISSION_COLUMNS)
     if conn.execute("SELECT COUNT(*) FROM fridges").fetchone()[0] == 0:
         conn.executemany(
             "INSERT INTO fridges (name, address, neighborhood, city, hours, contact,"
@@ -151,6 +215,14 @@ def init_db():
         )
     conn.commit()
     conn.close()
+
+
+def _add_missing_columns_before_indexes(conn):
+    """Older databases need new columns before the schema's indexes on them
+    can be created."""
+    tables = {row["name"] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+    if "fridges" in tables:
+        _add_missing_columns(conn, "fridges", NEW_FRIDGE_COLUMNS)
 
 
 if __name__ == "__main__":

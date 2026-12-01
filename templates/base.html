@@ -18,6 +18,7 @@
         <a href="{{ url_for('admin.new_fridge') }}">+ Add fridge</a>
         <a href="{{ url_for('admin.submissions') }}">Queue{% if pending_submissions %} <span class="count-pill">{{ pending_submissions }}</span>{% endif %}</a>
         {% if hidden_reviews %}<a href="{{ url_for('admin.reviews') }}">Hidden reviews <span class="count-pill grey">{{ hidden_reviews }}</span></a>{% endif %}
+        <a href="{{ url_for('auth.change_password') }}">Password</a>
         <form class="inline" method="post" action="{{ url_for('auth.logout') }}">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <button type="submit" class="link">Log out</button>
@@ -29,6 +30,12 @@
   </header>
 
   <main>
+    {% if g.user and session.get('default_password') %}
+      <div class="flash error" role="alert">
+        You're logged in with the public default password, which anyone can read in the README.
+        <a href="{{ url_for('auth.change_password') }}">Change it now</a>.
+      </div>
+    {% endif %}
     {% with messages = get_flashed_messages(with_categories=true) %}
       {% for category, message in messages %}
         <div class="flash {{ category }}" role="status">{{ message }}</div>
@@ -41,6 +48,7 @@
     Made by the FridgeFinder team · Take what you need, give what you can
     {% if not g.user %} · <a href="{{ url_for('auth.login') }}">Admin login</a>{% endif %}
   </footer>
+  <script src="{{ url_for('static', filename='site.js') }}"></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

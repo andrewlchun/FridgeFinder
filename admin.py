@@ -4,9 +4,10 @@ from datetime import date
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
+import moderation
 import options
-from auth import admin_required
-from database import get_db
+from auth import admin_required, safe_next
+from database import get_db, identifiers
 
 bp = Blueprint("admin", __name__, url_prefix="/admin")
 
@@ -25,6 +26,9 @@ PUBLIC_FIELDS = ["name", "address", "neighborhood", "city", "hours", "contact", 
                  "latitude", "longitude", "cost", "id_requirement", "immigration_check"]
 FRIDGE_COLUMNS = TEXT_FIELDS + list(CHOICE_FIELDS) + ["latitude", "longitude"]
 SUBMISSION_COLUMNS = PUBLIC_FIELDS + ["submitter_note"]
+# What an admin's "Save edits for later" stores on a queued suggestion.
+SUBMISSION_ADMIN_COLUMNS = PUBLIC_FIELDS + ["status", "source", "last_verified"]
+identifiers(*FRIDGE_COLUMNS, *SUBMISSION_COLUMNS, *SUBMISSION_ADMIN_COLUMNS)  # checked at startup
 
 
 def read_fridge_form(form, public=False):
@@ -33,13 +37,13 @@ def read_fridge_form(form, public=False):
     fields = [f for f in TEXT_FIELDS if not public or f in PUBLIC_FIELDS]
     if public:
         fields.append("submitter_note")
-    values = {f: form.get(f, "").strip() for f in fields}
+    values = {f: moderation.clean(form.get(f, "")) for f in fields}
     for field, choices in CHOICE_FIELDS.items():
         if public and field not in PUBLIC_FIELDS:
             continue
         values[field] = form.get(field, "unknown" if field != "status" else "active")
-    values["latitude"] = form.get("latitude", "").strip()
-    values["longitude"] = form.get("longitude", "").strip()
+    values["latitude"] = form.get("latitude", "").strip()[:30]
+    values["longitude"] = form.get("longitude", "").strip()[:30]
     errors = []
 
     for field in ("name", "address", "city"):
@@ -63,6 +67,7 @@ def read_fridge_form(form, public=False):
     elif lat:
         try:
             lat_f, lng_f = float(lat), float(lng)
+            # (NaN fails both comparisons, so "nan" is rejected too.)
             if not (-90 <= lat_f <= 90 and -180 <= lng_f <= 180):
                 raise ValueError
         except ValueError:
@@ -82,6 +87,7 @@ def db_values(values):
 
 def _insert_fridge(db, values):
     row = db_values(values)
+    row.setdefault("status", "active")
     cur = db.execute(
         f"INSERT INTO fridges ({', '.join(FRIDGE_COLUMNS)}) "
         f"VALUES ({', '.join('?' for _ in FRIDGE_COLUMNS)})",
@@ -98,10 +104,10 @@ def _blank_if_none(row):
 def inject_admin_counts():
     if not getattr(g, "user", None):
         return {}
-    db = get_db()
-    pending = db.execute("SELECT COUNT(*) FROM submissions").fetchone()[0]
-    hidden = db.execute("SELECT COUNT(*) FROM reviews WHERE status = 'hidden'").fetchone()[0]
-    db.close()
+    pending, hidden = get_db().execute(
+        "SELECT (SELECT COUNT(*) FROM submissions),"
+        " (SELECT COUNT(*) FROM reviews WHERE status = 'hidden')"
+    ).fetchone()
     return {"pending_submissions": pending, "hidden_reviews": hidden}
 
 
@@ -118,7 +124,6 @@ def new_fridge():
             db = get_db()
             new_id = _insert_fridge(db, values)
             db.commit()
-            db.close()
             flash(f"Added {values['name']}.")
             return redirect(url_for("fridge_detail", fridge_id=new_id))
         for e in errors:
@@ -132,7 +137,6 @@ def edit_fridge(fridge_id):
     db = get_db()
     fridge = db.execute("SELECT * FROM fridges WHERE id = ?", (fridge_id,)).fetchone()
     if fridge is None:
-        db.close()
         abort(404)
     values = _blank_if_none(fridge)
 
@@ -145,12 +149,10 @@ def edit_fridge(fridge_id):
                 [row.get(c) for c in FRIDGE_COLUMNS] + [fridge_id],
             )
             db.commit()
-            db.close()
             flash(f"Saved changes to {values['name']}.")
             return redirect(url_for("fridge_detail", fridge_id=fridge_id))
         for e in errors:
             flash(e, "error")
-    db.close()
     values["id"] = fridge_id
     return render_template("fridge_form.html", fridge=values, mode="edit")
 
@@ -161,11 +163,9 @@ def delete_fridge(fridge_id):
     db = get_db()
     fridge = db.execute("SELECT name FROM fridges WHERE id = ?", (fridge_id,)).fetchone()
     if fridge is None:
-        db.close()
         abort(404)
     db.execute("DELETE FROM fridges WHERE id = ?", (fridge_id,))
     db.commit()
-    db.close()
     flash(f"Deleted {fridge['name']}.")
     return redirect(url_for("fridge_list"))
 
@@ -180,7 +180,6 @@ def submissions():
         "SELECT id, name, address, neighborhood, city, submitter_note, created_at,"
         " latitude IS NOT NULL AS has_pin FROM submissions ORDER BY created_at, id"
     ).fetchall()
-    db.close()
     return render_template("admin_submissions.html", submissions=rows)
 
 
@@ -191,36 +190,42 @@ def review_submission(submission_id):
     db = get_db()
     sub = db.execute("SELECT * FROM submissions WHERE id = ?", (submission_id,)).fetchone()
     if sub is None:
-        db.close()
         abort(404)
     values = _blank_if_none(sub)
-    values.update(status="active", source="Community submission",
-                  last_verified=values.get("created_at", "")[:10])
+    # Defaults for fields the visitor couldn't set, unless an admin already saved them.
+    values["status"] = values.get("status") or "active"
+    values["source"] = values.get("source") or "Community submission"
+    values["last_verified"] = values.get("last_verified") or values["created_at"][:10]
 
     if request.method == "POST":
         action = request.form.get("action")
         values, errors = read_fridge_form(request.form)
         values["submitter_note"] = sub["submitter_note"] or ""
         if not errors and action == "approve":
+            # Remove from the queue and publish in one transaction. If two
+            # approvals race, only the one that removed the row publishes.
+            if db.execute("DELETE FROM submissions WHERE id = ?", (submission_id,)).rowcount != 1:
+                db.rollback()
+                flash("That suggestion was already handled.")
+                return redirect(url_for("admin.submissions"))
             new_id = _insert_fridge(db, values)
-            db.execute("DELETE FROM submissions WHERE id = ?", (submission_id,))
             db.commit()
-            db.close()
             flash(f"Approved {values['name']}. It's now live on the site.")
             return redirect(url_for("fridge_detail", fridge_id=new_id))
+        if not errors and action not in ("approve", "save"):
+            errors.append("Choose Approve or Save.")
         if not errors and action == "save":
             row = db_values(values)
             db.execute(
-                f"UPDATE submissions SET {', '.join(f'{c} = ?' for c in PUBLIC_FIELDS)} WHERE id = ?",
-                [row.get(c) for c in PUBLIC_FIELDS] + [submission_id],
+                f"UPDATE submissions SET {', '.join(f'{c} = ?' for c in SUBMISSION_ADMIN_COLUMNS)}"
+                " WHERE id = ?",
+                [row.get(c) for c in SUBMISSION_ADMIN_COLUMNS] + [submission_id],
             )
             db.commit()
-            db.close()
             flash(f"Saved your edits to {values['name']}. It's still waiting for approval.")
             return redirect(url_for("admin.review_submission", submission_id=submission_id))
         for e in errors:
             flash(e, "error")
-    db.close()
     values["id"] = submission_id
     values["created_at"] = sub["created_at"]
     return render_template("fridge_form.html", fridge=values, mode="review")
@@ -232,11 +237,9 @@ def deny_submission(submission_id):
     db = get_db()
     sub = db.execute("SELECT name FROM submissions WHERE id = ?", (submission_id,)).fetchone()
     if sub is None:
-        db.close()
         abort(404)
     db.execute("DELETE FROM submissions WHERE id = ?", (submission_id,))
     db.commit()
-    db.close()
     flash(f"Denied and deleted the suggestion for {sub['name']}.")
     return redirect(url_for("admin.submissions"))
 
@@ -256,7 +259,6 @@ def reviews():
         " FROM reviews r JOIN fridges f ON f.id = r.fridge_id"
         " WHERE r.status = 'hidden' ORDER BY r.created_at DESC"
     ).fetchall()
-    db.close()
     return render_template("admin_reviews.html", reviews=rows)
 
 
@@ -267,7 +269,6 @@ def restore_review(review_id):
     db.execute("UPDATE reviews SET status = 'visible' WHERE id = ?", (review_id,))
     db.execute("DELETE FROM review_reports WHERE review_id = ?", (review_id,))
     db.commit()
-    db.close()
     flash("Review restored.")
     return redirect(_local_next())
 
@@ -278,14 +279,10 @@ def delete_review(review_id):
     db = get_db()
     db.execute("DELETE FROM reviews WHERE id = ?", (review_id,))
     db.commit()
-    db.close()
     flash("Review deleted.")
     return redirect(_local_next())
 
 
 def _local_next():
     """Where to go after a review action: a page on this site, or the reviews list."""
-    nxt = request.form.get("next", "")
-    if nxt.startswith("/") and not nxt.startswith("//") and "\\" not in nxt:
-        return nxt
-    return url_for("admin.reviews")
+    return safe_next(request.form.get("next", ""), url_for("admin.reviews"))

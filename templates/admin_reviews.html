@@ -23,7 +23,7 @@
           <button type="submit" class="link small">Restore</button>
         </form>
         <form class="inline" method="post" action="{{ url_for('admin.delete_review', review_id=r['id']) }}"
-              onsubmit="return confirm('Delete this review permanently?');">
+              data-confirm="Delete this review permanently?">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <button type="submit" class="link small danger-link">Delete</button>
         </form>

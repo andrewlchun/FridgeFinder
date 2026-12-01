@@ -65,8 +65,14 @@
       bounds.push([fridge.lat, fridge.lng]);
     });
 
-    if (bounds.length === 1) map.setView(bounds[0], 15);
-    else if (bounds.length > 1) map.fitBounds(bounds, { padding: [40, 40], maxZoom: 15 });
+    function frame() {
+      if (bounds.length === 1) map.setView(bounds[0], 15);
+      else if (bounds.length > 1) map.fitBounds(bounds, { padding: [40, 40], maxZoom: 15 });
+    }
+    frame();
+    // The page can still shift (styles, images) after the map is drawn; re-measure
+    // once everything has loaded so pins sit exactly where they're clicked.
+    whenLoaded(function () { map.invalidateSize(); frame(); });
 
     // Zoom with the scroll wheel only after the map is clicked, so scrolling the page doesn't get stuck.
     map.on("click", function () { map.scrollWheelZoom.enable(); });
@@ -91,6 +97,11 @@
         }, { timeout: 10000 });
       });
     }
+  }
+
+  function whenLoaded(fn) {
+    if (document.readyState === "complete") fn();
+    else window.addEventListener("load", fn, { once: true });
   }
 
   function initLocationPicker() {
@@ -123,6 +134,7 @@
     }
 
     if (start) place(start);
+    whenLoaded(function () { map.invalidateSize(); });
     map.on("click", function (e) { place(e.latlng); fill(e.latlng); });
     [latInput, lngInput].forEach(function (input) {
       input.addEventListener("change", function () {

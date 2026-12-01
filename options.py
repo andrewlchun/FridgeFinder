@@ -27,9 +27,18 @@ IMMIGRATION_CHECKS = [
 NO_ID_REQUIRED = ("none", "id_requested")
 
 
+# Lookup tables, built once (used for validation and on every page render).
+STATUS_LABELS = dict(STATUSES)
+COST_LABELS = dict(COSTS)
+ID_LABELS = dict(ID_REQUIREMENTS)
+IMMIGRATION_LABELS = dict(IMMIGRATION_CHECKS)
+_LABELS = {id(c): d for c, d in [(STATUSES, STATUS_LABELS), (COSTS, COST_LABELS),
+                                  (ID_REQUIREMENTS, ID_LABELS), (IMMIGRATION_CHECKS, IMMIGRATION_LABELS)]}
+
+
 def label(choices, value):
-    return dict(choices).get(value, "Not sure")
+    return _LABELS[id(choices)].get(value, "Not sure")
 
 
 def values(choices):
-    return [v for v, _ in choices]
+    return _LABELS[id(choices)].keys()

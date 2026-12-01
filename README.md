@@ -90,9 +90,34 @@ flask --app app create-admin USERNAME
 Running it again for an existing username resets that admin's password.
 Log in at `/login` (there's also an "Admin login" link in the footer).
 
+## Security
+
+- **SQL injection:** every value from a visitor goes into SQL as a `?`
+  parameter, never pasted into SQL text. The few places that build SQL from
+  column or table names only use names from the code, checked by
+  `database.identifiers()`. Search treats `%` and `_` literally.
+- **Cross-site scripting:** templates escape all text, the map inserts names
+  as plain text, and a Content-Security-Policy blocks inline and third-party
+  scripts.
+- **Forged forms (CSRF):** every form carries a per-session token.
+- **Admin login:** passwords are hashed; 5 wrong passwords for an account (or
+  20 for any accounts) from one visitor locks them out for 15 minutes; admin
+  sessions end after 12 hours; admins are warned while the default password is
+  still in use and can change it at **Password** in the menu.
+- **Other:** requests over 64 KB are refused, links can't redirect off-site
+  after login, the site can't be embedded in other sites' frames, error pages
+  never show internal details, and invisible/control characters are removed
+  from submitted text.
+
 ## Deploying
 
 - Set `SECRET_KEY` to a long random value. Without it, a key is generated
   and stored in `instance/secret_key`.
 - Serve over HTTPS and set `COOKIE_SECURE=1` so login cookies are only sent
-  over HTTPS.
+  over HTTPS (this also turns on HSTS).
+- Change the default admin password first.
+- Use a production server instead of `python app.py`, e.g.
+  `pip install waitress` then `waitress-serve --listen=127.0.0.1:8000 app:app`,
+  behind a web server that handles HTTPS.
+- Never set `FLASK_DEBUG=1` on a public server: debug mode runs an
+  interactive debugger that can execute code.

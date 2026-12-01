@@ -4,34 +4,44 @@ from flask import Blueprint, abort, flash, redirect, render_template, request, u
 
 import moderation
 from admin import db_values, read_fridge_form, SUBMISSION_COLUMNS
-from database import get_db
+from database import get_db, identifiers
 
 bp = Blueprint("community", __name__)
 
 HONEYPOT = "website"  # hidden field; people leave it empty, spam bots fill it in
+REVIEWS_SHOWN = 50     # newest reviews listed on a fridge's page
 
 
 def render_fridge_detail(fridge_id, review_values=None, status=200):
     db = get_db()
     fridge = db.execute("SELECT * FROM fridges WHERE id = ?", (fridge_id,)).fetchone()
     if fridge is None:
-        db.close()
         abort(404)
     reviews = db.execute(
         "SELECT id, author_name, rating, body, created_at FROM reviews"
-        " WHERE fridge_id = ? AND status = 'visible' ORDER BY created_at DESC, id DESC",
-        (fridge_id,),
+        " WHERE fridge_id = ? AND status = 'visible' ORDER BY created_at DESC, id DESC LIMIT ?",
+        (fridge_id, REVIEWS_SHOWN),
     ).fetchall()
-    db.close()
-    ratings = [r["rating"] for r in reviews if r["rating"]]
-    average = round(sum(ratings) / len(ratings), 1) if ratings else None
+    # Totals over all visible reviews, computed in the database.
+    total, rating_count, average = db.execute(
+        "SELECT COUNT(*), COUNT(rating), ROUND(AVG(rating), 1) FROM reviews"
+        " WHERE fridge_id = ? AND status = 'visible'", (fridge_id,)
+    ).fetchone()
     return render_template("fridge_detail.html", fridge=fridge, reviews=reviews,
-                           average=average, rating_count=len(ratings),
+                           average=average, rating_count=rating_count, review_total=total,
                            review=review_values or {},
                            report_threshold=moderation.REPORT_THRESHOLD), status
 
 
+_RATE_LIMITED_TABLES = {"reviews", "submissions"}
+
+
 def _count_recent(db, table, visitor, extra_sql="", extra_params=()):
+    """Posts by this visitor in the last day. `table` and `extra_sql` are fixed
+    strings from this module; values go in as parameters."""
+    if table not in _RATE_LIMITED_TABLES:
+        raise ValueError(table)
+    identifiers(table)
     return db.execute(
         f"SELECT COUNT(*) FROM {table} WHERE visitor_hash = ?"
         f" AND created_at >= datetime('now', '-1 day'){extra_sql}",
@@ -74,9 +84,7 @@ def suggest_fridge():
                 [row.get(c) for c in SUBMISSION_COLUMNS] + [visitor],
             )
             db.commit()
-            db.close()
             return redirect(url_for("community.suggest_thanks"))
-        db.close()
         for e in errors:
             flash(e, "error")
     return render_template("fridge_form.html", fridge=values, mode="suggest")
@@ -93,9 +101,9 @@ def suggest_thanks():
 def add_review(fridge_id):
     form = request.form
     values = {
-        "author_name": form.get("author_name", "").strip(),
+        "author_name": moderation.clean(form.get("author_name", "")),
         "rating": form.get("rating", ""),
-        "body": form.get("body", "").strip(),
+        "body": moderation.clean(form.get("body", "")),
     }
     if form.get(HONEYPOT):
         return redirect(url_for("fridge_detail", fridge_id=fridge_id))
@@ -112,7 +120,6 @@ def add_review(fridge_id):
 
     db = get_db()
     if db.execute("SELECT 1 FROM fridges WHERE id = ?", (fridge_id,)).fetchone() is None:
-        db.close()
         abort(404)
     visitor = moderation.visitor_hash()
     if not errors:
@@ -127,7 +134,6 @@ def add_review(fridge_id):
             errors.append("This review has already been posted.")
 
     if errors:
-        db.close()
         for e in errors:
             flash(e, "error")
         return render_fridge_detail(fridge_id, review_values=values, status=400)
@@ -139,7 +145,6 @@ def add_review(fridge_id):
          int(values["rating"]) if values["rating"] else None, values["body"], visitor),
     )
     db.commit()
-    db.close()
     flash("Thanks! Your review is posted.")
     return redirect(url_for("fridge_detail", fridge_id=fridge_id) + "#reviews")
 
@@ -149,7 +154,6 @@ def report_review(review_id):
     db = get_db()
     review = db.execute("SELECT fridge_id FROM reviews WHERE id = ?", (review_id,)).fetchone()
     if review is None:
-        db.close()
         abort(404)
     db.execute("INSERT OR IGNORE INTO review_reports (review_id, visitor_hash) VALUES (?, ?)",
                (review_id, moderation.visitor_hash()))
@@ -158,6 +162,5 @@ def report_review(review_id):
     if reports >= moderation.REPORT_THRESHOLD:
         db.execute("UPDATE reviews SET status = 'hidden' WHERE id = ?", (review_id,))
     db.commit()
-    db.close()
     flash("Thanks for reporting. Reviews reported by several people are hidden automatically.")
     return redirect(url_for("fridge_detail", fridge_id=review["fridge_id"]) + "#reviews")

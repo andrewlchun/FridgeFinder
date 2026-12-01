@@ -148,7 +148,7 @@
 
   {% if mode == "review" %}
     <form method="post" action="{{ url_for('admin.deny_submission', submission_id=fridge['id']) }}"
-          class="deny-form" onsubmit="return confirm('Deny this suggestion? It will be deleted.');">
+          class="deny-form" data-confirm="Deny this suggestion? It will be deleted.">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <button type="submit" class="danger">Deny and delete</button>
     </form>

@@ -224,3 +224,4 @@ __marimo__/
 
 # FridgeFinder local database
 fridgefinder.db
+fridgefinder.db-*

@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Page not found · FridgeFinder{% endblock %}
+
+{% block content %}
+<section class="page center">
+  <h1>Page not found</h1>
+  <p>We couldn't find that page. It may have moved, like some fridges do.</p>
+  <a class="button" href="{{ url_for('fridge_list') }}">See all fridges</a>
+</section>
+{% endblock %}

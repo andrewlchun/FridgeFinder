@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Find a Fridge · FridgeFinder{% endblock %}
+
+{% block content %}
+<section class="page">
+  <h1>Find a Fridge</h1>
+
+  <form class="filters" method="get">
+    <input type="text" name="q" value="{{ search }}" placeholder="Search name, street, or neighborhood">
+    <select name="city">
+      <option value="">All cities</option>
+      {% for city in cities %}
+        <option value="{{ city }}" {% if city == selected_city %}selected{% endif %}>{{ city }}</option>
+      {% endfor %}
+    </select>
+    <button type="submit">Filter</button>
+  </form>
+
+  {% if fridges %}
+    <p class="muted results">{{ fridges|length }} fridge{% if fridges|length != 1 %}s{% endif %} found</p>
+    <div class="cards">
+      {% for fridge in fridges %}
+        <a class="card" href="{{ url_for('fridge_detail', fridge_id=fridge['id']) }}">
+          <h3>{{ fridge['name'] }}</h3>
+          <p>{{ fridge['address'] }}</p>
+          <p class="muted">
+            {% if fridge['neighborhood'] %}{{ fridge['neighborhood'] }}, {% endif %}{{ fridge['city'] }}
+          </p>
+          {% if fridge['status'] != 'active' %}
+            <span class="badge">{{ fridge['status'] }}</span>
+          {% endif %}
+        </a>
+      {% endfor %}
+    </div>
+  {% else %}
+    <p class="empty">No fridges found. Try a different search, or check back soon!</p>
+  {% endif %}
+</section>
+{% endblock %}

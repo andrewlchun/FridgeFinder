@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}{{ fridge['name'] }} · FridgeFinder{% endblock %}
+
+{% block content %}
+<section class="page">
+  <a href="{{ url_for('fridge_list') }}" class="back">← All fridges</a>
+  <h1>{{ fridge['name'] }}</h1>
+
+  <div class="detail">
+    <p><strong>Address:</strong> {{ fridge['address'] }},
+      {% if fridge['neighborhood'] %}{{ fridge['neighborhood'] }}, {% endif %}{{ fridge['city'] }}, MA</p>
+    {% if fridge['hours'] %}<p><strong>Hours:</strong> {{ fridge['hours'] }}</p>{% endif %}
+    {% if fridge['contact'] %}<p><strong>Contact:</strong> {{ fridge['contact'] }}</p>{% endif %}
+    {% if fridge['notes'] %}<p><strong>Notes:</strong> {{ fridge['notes'] }}</p>{% endif %}
+    <p><strong>Status:</strong> {{ fridge['status'] }}</p>
+    {% if fridge['last_verified'] %}
+      <p class="muted">Last verified {{ fridge['last_verified'] }}{% if fridge['source'] %} · Source: {{ fridge['source'] }}{% endif %}</p>
+    {% endif %}
+
+    <a class="button" target="_blank" rel="noopener"
+       href="https://www.google.com/maps/search/?api=1&query={{ (fridge['address'] ~ ', ' ~ fridge['city'] ~ ', MA') | urlencode }}">
+      Get directions
+    </a>
+  </div>
+</section>
+{% endblock %}

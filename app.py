@@ -1,0 +1,77 @@
+from flask import Flask, render_template, request, jsonify, abort
+from database import get_db, init_db
+
+app = Flask(__name__)
+init_db()  # make sure the table exists when the app starts
+
+
+@app.route("/")
+def home():
+    db = get_db()
+    count = db.execute(
+        "SELECT COUNT(*) FROM fridges WHERE status = 'active'"
+    ).fetchone()[0]
+    cities = [row["city"] for row in db.execute(
+        "SELECT DISTINCT city FROM fridges ORDER BY city"
+    )]
+    db.close()
+    return render_template("index.html", count=count, cities=cities)
+
+
+@app.route("/fridges")
+def fridge_list():
+    city = request.args.get("city", "")
+    search = request.args.get("q", "").strip()
+
+    sql = "SELECT * FROM fridges WHERE 1=1"
+    params = []
+    if city:
+        sql += " AND city = ?"
+        params.append(city)
+    if search:
+        sql += " AND (name LIKE ? OR address LIKE ? OR neighborhood LIKE ? OR city LIKE ?)"
+        like = f"%{search}%"
+        params += [like, like, like, like]
+    sql += " ORDER BY city, name"
+
+    db = get_db()
+    fridges = db.execute(sql, params).fetchall()
+    cities = [row["city"] for row in db.execute(
+        "SELECT DISTINCT city FROM fridges ORDER BY city"
+    )]
+    db.close()
+    return render_template("fridges.html", fridges=fridges, cities=cities,
+                           selected_city=city, search=search)
+
+
+@app.route("/fridges/<int:fridge_id>")
+def fridge_detail(fridge_id):
+    db = get_db()
+    fridge = db.execute("SELECT * FROM fridges WHERE id = ?", (fridge_id,)).fetchone()
+    db.close()
+    if fridge is None:
+        abort(404)
+    return render_template("fridge_detail.html", fridge=fridge)
+
+
+@app.route("/about")
+def about():
+    return render_template("about.html")
+
+
+@app.route("/api/fridges")
+def api_fridges():
+    """All active fridges as JSON. Useful later for a map."""
+    db = get_db()
+    rows = db.execute("SELECT * FROM fridges WHERE status = 'active'").fetchall()
+    db.close()
+    return jsonify([dict(row) for row in rows])
+
+
+@app.errorhandler(404)
+def not_found(error):
+    return render_template("404.html"), 404
+
+
+if __name__ == "__main__":
+    app.run(debug=True)

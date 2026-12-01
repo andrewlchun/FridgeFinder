@@ -12,7 +12,7 @@
       {% for s in submissions %}
         <a class="card queue-item" href="{{ url_for('admin.review_submission', submission_id=s['id']) }}">
           <div>
-            <h3>{{ s['name'] }}</h3>
+            <h2>{{ s['name'] }}</h2>
             <p>{{ s['address'] }}, {% if s['neighborhood'] %}{{ s['neighborhood'] }}, {% endif %}{{ s['city'] }}</p>
             {% if s['submitter_note'] %}<p class="muted">“{{ s['submitter_note']|truncate(140) }}”</p>{% endif %}
           </div>

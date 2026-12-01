@@ -2,6 +2,7 @@ import os
 import secrets
 
 from flask import Flask, g, jsonify, render_template, request, url_for
+from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.routing import IntegerConverter
 
 import admin
@@ -51,6 +52,18 @@ app.config.update(
     MAX_CONTENT_LENGTH=64 * 1024,
     MAX_FORM_MEMORY_SIZE=64 * 1024,
 )
+
+# Behind a reverse proxy (nginx, a load balancer, a hosting platform), every
+# request appears to come from the proxy, so all visitors would share one set of
+# rate limits and login lockouts. TRUSTED_PROXIES=1 (the number of proxies in
+# front of the app) makes it use the visitor's address from X-Forwarded-For.
+# Only set it when there really is a proxy: otherwise visitors could fake the header.
+_proxies = os.environ.get("TRUSTED_PROXIES", "0")
+if not _proxies.isdigit():
+    raise RuntimeError("TRUSTED_PROXIES must be a whole number (the number of proxies).")
+if int(_proxies):
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=int(_proxies), x_proto=int(_proxies),
+                            x_host=int(_proxies))
 
 app.register_blueprint(auth.bp)
 app.register_blueprint(admin.bp)

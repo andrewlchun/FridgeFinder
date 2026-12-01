@@ -79,6 +79,7 @@
     map.on("mouseout", function () { map.scrollWheelZoom.disable(); });
 
     var locate = document.getElementById("locate-me");
+    var youAreHere = null;  // one marker, moved on each "Near me" press
     if (locate && navigator.geolocation) {
       locate.hidden = false;
       locate.addEventListener("click", function () {
@@ -86,7 +87,8 @@
         locate.textContent = "Finding you…";
         navigator.geolocation.getCurrentPosition(function (pos) {
           var here = [pos.coords.latitude, pos.coords.longitude];
-          L.circleMarker(here, { radius: 8, color: "#ffffff", weight: 3, fillColor: "#1a73e8", fillOpacity: 1 })
+          if (youAreHere) youAreHere.setLatLng(here);
+          else youAreHere = L.circleMarker(here, { radius: 8, color: "#ffffff", weight: 3, fillColor: "#1a73e8", fillOpacity: 1 })
             .bindTooltip("You are here").addTo(map);
           map.setView(here, 14);
           locate.textContent = "Near me";
@@ -129,13 +131,14 @@
       }
     }
     function fill(latlng) {
+      latlng = latlng.wrap();  // keep longitude in -180..180 even if the map was panned around the world
       latInput.value = latlng.lat.toFixed(6);
       lngInput.value = latlng.lng.toFixed(6);
     }
 
     if (start) place(start);
     whenLoaded(function () { map.invalidateSize(); });
-    map.on("click", function (e) { place(e.latlng); fill(e.latlng); });
+    map.on("click", function (e) { place(e.latlng.wrap()); fill(e.latlng); });
     [latInput, lngInput].forEach(function (input) {
       input.addEventListener("change", function () {
         var ll = current();

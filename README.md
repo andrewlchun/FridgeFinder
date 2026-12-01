@@ -33,7 +33,8 @@ shows its cost, ID requirement, and whether it asks about immigration status.
 - **Suggest a fridge** (`/fridges/suggest`): anyone can submit a fridge. It
   goes into the admin queue and isn't public until approved.
 - **Reviews**: anyone can add a review (with an optional 1-5 rating) on a
-  fridge's page. Reviews post immediately after automatic screening.
+  fridge's page. Reviews post immediately after automatic screening. Each
+  fridge's page lists its newest 50 reviews; the average rating counts all.
 
 ### Automatic screening (no admin needed)
 
@@ -52,8 +53,9 @@ Implemented in `moderation.py`:
   visitors report it, it's hidden automatically.
 
 Visitors are identified only by a salted hash of their IP address; raw IP
-addresses are never stored. If you deploy behind a proxy or load balancer,
-configure Flask's `ProxyFix` so the real visitor IP is used.
+addresses are never stored. If you deploy behind a proxy or load balancer, set
+`TRUSTED_PROXIES` (see [Deploying](#deploying)) so each visitor gets their own
+limits.
 
 ## Admin accounts
 
@@ -102,7 +104,8 @@ Log in at `/login` (there's also an "Admin login" link in the footer).
 - **Forged forms (CSRF):** every form carries a per-session token.
 - **Admin login:** passwords are hashed; 5 wrong passwords for an account (or
   20 for any accounts) from one visitor locks them out for 15 minutes; admin
-  sessions end after 12 hours; admins are warned while the default password is
+  sessions end after 12 hours, and changing a password logs out that
+  account's other sessions; admins are warned while the default password is
   still in use and can change it at **Password** in the menu.
 - **Other:** requests over 64 KB are refused, links can't redirect off-site
   after login, the site can't be embedded in other sites' frames, error pages
@@ -119,5 +122,10 @@ Log in at `/login` (there's also an "Admin login" link in the footer).
 - Use a production server instead of `python app.py`, e.g.
   `pip install waitress` then `waitress-serve --listen=127.0.0.1:8000 app:app`,
   behind a web server that handles HTTPS.
+- If the app runs behind a proxy (nginx, a load balancer, or a hosting
+  platform's router), set `TRUSTED_PROXIES=1` (the number of proxies in front
+  of it). Otherwise every visitor looks like the proxy and they all share one
+  set of rate limits and login lockouts. Don't set it without a proxy: then
+  visitors could fake their address.
 - Never set `FLASK_DEBUG=1` on a public server: debug mode runs an
   interactive debugger that can execute code.

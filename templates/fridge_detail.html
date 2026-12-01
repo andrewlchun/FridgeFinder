@@ -3,29 +3,68 @@
 
 {% block content %}
 <section class="page">
-  <a href="{{ url_for('fridge_list') }}" class="back">← All fridges</a>
+  <a href="{{ url_for('fridge_list') }}" class="back">← {{ _("All fridges") }}</a>
   <h1>{{ fridge['name'] }}</h1>
+  {% if fridge['status'] != 'active' %}
+    <p class="open-badge closed">{{ opt.label(opt.STATUSES, fridge['status']) }}</p>
+  {% elif open_now %}
+    <p class="open-badge open">{{ _("Open 24/7") if always_open else _("Open now") }}</p>
+  {% elif open_now is sameas false %}
+    <p class="open-badge closed">{{ _("Closed now") }}</p>
+  {% endif %}
+  {% if verified_days_ago is none or verified_days_ago > stale_days %}
+    <p class="stale-note" role="note">{{ _("This listing hasn't been checked recently, so some details may be out of date. If you visit, a review helps everyone.") }}</p>
+  {% endif %}
 
   <div class="detail">
-    <p><strong>Address:</strong> {{ fridge['address'] }},
+    <p><strong>{{ _("Address:") }}</strong> {{ fridge['address'] }},
       {% if fridge['neighborhood'] %}{{ fridge['neighborhood'] }}, {% endif %}{{ fridge['city'] }}, MA</p>
-    {% if fridge['hours'] %}<p><strong>Hours:</strong> {{ fridge['hours'] }}</p>{% endif %}
+    {% if weekly_hours %}
+      <table class="week-hours">
+        <caption>{{ _("Hours") }}</caption>
+        {% for day, text in weekly_hours %}
+          <tr{% if day == today %} class="today"{% endif %}>
+            <th scope="row">{{ _(day_names[day]) }}{% if day == today %} <span class="visually-hidden">({{ _("today") }})</span>{% endif %}</th>
+            <td>{{ text or _("Closed") }}</td>
+          </tr>
+        {% endfor %}
+      </table>
+    {% elif always_open %}
+      <p><strong>{{ _("Hours:") }}</strong> {{ _("Open 24 hours, every day") }}</p>
+    {% else %}
+      <p><strong>{{ _("Hours:") }}</strong> {{ _("Not known") }}</p>
+    {% endif %}
+    {% if fridge['hours'] %}<p class="muted">{{ fridge['hours'] }}</p>{% endif %}
     {% if fridge['notes'] %}<p class="description">{{ fridge['notes'] }}</p>{% endif %}
-    {% if fridge['contact'] %}<p><strong>Contact:</strong> {{ fridge['contact'] }}</p>{% endif %}
-    <p><strong>Status:</strong> {{ opt.label(opt.STATUSES, fridge['status']) }}</p>
+    {% if fridge['contact'] %}<p><strong>{{ _("Contact:") }}</strong> {{ fridge['contact'] }}</p>{% endif %}
+    <p><strong>{{ _("Status:") }}</strong> {{ opt.label(opt.STATUSES, fridge['status']) }}</p>
 
     <dl class="access">
-      <div><dt>Cost</dt><dd>{{ opt.label(opt.COSTS, fridge['cost']) }}</dd></div>
-      <div><dt>ID</dt>
+      <div><dt>{{ _("Cost") }}</dt><dd>{{ opt.label(opt.COSTS, fridge['cost']) }}</dd></div>
+      <div><dt>{{ _("ID") }}</dt>
         <dd class="{{ 'ok' if fridge['id_requirement'] in opt.NO_ID_REQUIRED else ('warn' if fridge['id_requirement'] == 'id_required') }}">
           {{ opt.label(opt.ID_REQUIREMENTS, fridge['id_requirement']) }}</dd></div>
-      <div><dt>Immigration status</dt>
+      <div><dt>{{ _("Immigration status") }}</dt>
         <dd class="{{ 'ok' if fridge['immigration_check'] == 'no' else ('warn' if fridge['immigration_check'] == 'yes') }}">
           {{ opt.label(opt.IMMIGRATION_CHECKS, fridge['immigration_check']) }}</dd></div>
+      <div><dt>{{ _("Wheelchair accessible") }}</dt><dd class="{{ 'ok' if fridge['wheelchair'] == 'yes' }}">{{ opt.label(opt.YES_NO, fridge['wheelchair']) }}</dd></div>
+      <div><dt>{{ _("Well lit at night") }}</dt><dd>{{ opt.label(opt.YES_NO, fridge['lit_at_night']) }}</dd></div>
+      <div><dt>{{ _("Indoors or outdoors") }}</dt><dd>{{ opt.label(opt.SETTINGS, fridge['setting']) }}</dd></div>
     </dl>
-    {% if fridge['last_verified'] %}
-      <p class="muted">Last verified {{ fridge['last_verified'] }}{% if fridge['source'] %} · Source: {{ fridge['source'] }}{% endif %}</p>
+    {% set offered = opt.offering_codes(fridge['offerings']) %}
+    {% if offered %}
+      <h2 class="small-heading">{{ _("Usually available") }}</h2>
+      <ul class="offerings">
+        {% for code in offered %}<li>{{ opt.label(opt.OFFERINGS, code) }}</li>{% endfor %}
+      </ul>
     {% endif %}
+    <p class="muted">
+      {% if verified_days_ago is none %}{{ _("Not verified yet") }}
+      {% elif verified_days_ago <= 0 %}{{ _("Last verified today") }}
+      {% elif verified_days_ago == 1 %}{{ _("Last verified yesterday") }}
+      {% else %}{{ _("Last verified {days} days ago ({date})", days=verified_days_ago, date=fridge['last_verified']) }}{% endif %}
+      {% if fridge['source'] %} · {{ _("Source:") }} {{ fridge['source'] }}{% endif %}
+    </p>
 
     {% if fridge['latitude'] is not none and fridge['longitude'] is not none %}
       {% set map_query = fridge['latitude'] ~ ',' ~ fridge['longitude'] %}
@@ -33,14 +72,44 @@
       {% set map_query = fridge['address'] ~ ', ' ~ fridge['city'] ~ ', MA' %}
     {% endif %}
     <a class="button" target="_blank" rel="noopener"
-       href="https://www.google.com/maps/search/?api=1&amp;query={{ map_query | urlencode }}">
-      Get directions
+       href="https://www.google.com/maps/search/?api=1&amp;query={{ map_query | urlencode }}&amp;hl={{ lang }}">
+      {{ _("Get directions") }}
     </a>
   </div>
+
+  <details class="problem-report" {% if problem %}open{% endif %}>
+    <summary>{{ _("Report a problem with this fridge") }}</summary>
+    <form class="form" method="post" action="{{ url_for('community.report_problem', fridge_id=fridge['id']) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="hp" aria-hidden="true">
+        <label>Leave this empty <input type="text" name="website" tabindex="-1" autocomplete="off"></label>
+      </div>
+      <fieldset>
+        <legend class="visually-hidden">{{ _("Report a problem") }}</legend>
+        <div class="radios" role="radiogroup" aria-label="{{ _("What's wrong?") }}">
+          {% for value, text in opt.PROBLEM_REASONS %}
+            <label class="check"><input type="radio" name="reason" value="{{ value }}" required
+              {% if problem.get('reason') == value %}checked{% endif %}> {{ _(text) }}</label>
+          {% endfor %}
+        </div>
+        <label>{{ _("Details (optional)") }}
+          <textarea name="details" rows="3" maxlength="500"
+                    placeholder="{{ _("What did you see? Please don't include anyone's personal details.") }}">{{ problem.get('details', '') }}</textarea>
+        </label>
+        <p class="hint">{{ _("This goes to the FridgeFinder administrators, not the public page.") }}</p>
+        <button type="submit">{{ _("Send report") }}</button>
+      </fieldset>
+    </form>
+  </details>
 
   {% if g.user %}
     <div class="admin-actions">
       <a class="button secondary" href="{{ url_for('admin.edit_fridge', fridge_id=fridge['id']) }}">Edit</a>
+      <form class="inline" method="post" action="{{ url_for('admin.verify_fridge', fridge_id=fridge['id']) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="next" value="{{ url_for('fridge_detail', fridge_id=fridge['id']) }}">
+        <button type="submit" class="secondary">Mark verified today</button>
+      </form>
       <form class="inline" method="post" action="{{ url_for('admin.delete_fridge', fridge_id=fridge['id']) }}"
             data-confirm="Delete {{ fridge['name'] }}? This cannot be undone.">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -50,26 +119,26 @@
   {% endif %}
 
   <section class="reviews" id="reviews">
-    <h2>Reviews and tips
-      {% if average %}<span class="rating-summary">★ {{ average }} <span class="muted">({{ rating_count }} rating{% if rating_count != 1 %}s{% endif %})</span></span>{% endif %}
+    <h2>{{ _("Reviews and tips") }}
+      {% if average %}<span class="rating-summary">★ {{ average }} <span class="muted">({{ ngettext("{count} rating", "{count} ratings", rating_count) }})</span></span>{% endif %}
     </h2>
 
     {% if review_total > reviews|length %}
-      <p class="muted">Showing the newest {{ reviews|length }} of {{ review_total }} reviews.</p>
+      <p class="muted">{{ _("Showing the newest {shown} of {total} reviews.", shown=reviews|length, total=review_total) }}</p>
     {% endif %}
     {% for r in reviews %}
       <article class="review">
         <header>
-          <strong>{{ r['author_name'] or "Anonymous" }}</strong>
-          {% if r['rating'] %}<span class="stars" aria-label="{{ r['rating'] }} out of 5">{{ "★" * r['rating'] }}{{ "☆" * (5 - r['rating']) }}</span>{% endif %}
+          <strong>{{ r['author_name'] or _("Anonymous") }}</strong>
+          {% if r['rating'] %}<span class="stars" aria-label="{{ _('{rating} out of 5', rating=r['rating']) }}">{{ "★" * r['rating'] }}{{ "☆" * (5 - r['rating']) }}</span>{% endif %}
           <span class="muted">{{ r['created_at'][:10] }}</span>
         </header>
         <p class="description">{{ r['body'] }}</p>
         <div class="review-actions">
           <form class="inline" method="post" action="{{ url_for('community.report_review', review_id=r['id']) }}"
-                data-confirm="Report this review as inappropriate? Reviews reported by {{ report_threshold }} people are hidden automatically.">
+                data-confirm="{{ _('Report this review as inappropriate? Reviews reported by {count} people are hidden automatically.', count=report_threshold) }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <button type="submit" class="link small muted-link">Report</button>
+            <button type="submit" class="link small muted-link">{{ _("Report") }}</button>
           </form>
           {% if g.user %}
             <form class="inline" method="post" action="{{ url_for('admin.delete_review', review_id=r['id']) }}"
@@ -82,7 +151,7 @@
         </div>
       </article>
     {% else %}
-      <p class="muted">No reviews yet. Been here recently? Share what you found.</p>
+      <p class="muted">{{ _("No reviews yet. Been here recently? Share what you found.") }}</p>
     {% endfor %}
 
     <form class="form review-form" method="post" action="{{ url_for('community.add_review', fridge_id=fridge['id']) }}#reviews">
@@ -91,27 +160,26 @@
         <label>Leave this empty <input type="text" name="website" tabindex="-1" autocomplete="off"></label>
       </div>
       <fieldset>
-        <legend>Add a review</legend>
-        <label>What should people know?
+        <legend>{{ _("Add a review") }}</legend>
+        <label>{{ _("What should people know?") }}
           <textarea name="body" rows="4" minlength="10" maxlength="1000" required
-                    placeholder="Was it stocked? Is it easy to find? Hours or anything else that's changed?">{{ review.get('body', '') }}</textarea>
+                    placeholder="{{ _("Was it stocked? Is it easy to find? Hours or anything else that's changed?") }}">{{ review.get('body', '') }}</textarea>
         </label>
         <div class="row">
-          <label>Your name (optional)
-            <input type="text" name="author_name" maxlength="50" value="{{ review.get('author_name', '') }}" placeholder="Anonymous">
+          <label>{{ _("Your name (optional)") }}
+            <input type="text" name="author_name" maxlength="50" value="{{ review.get('author_name', '') }}" placeholder="{{ _('Anonymous') }}">
           </label>
-          <label>Rating (optional)
+          <label>{{ _("Rating (optional)") }}
             <select name="rating">
-              <option value="">No rating</option>
+              <option value="">{{ _("No rating") }}</option>
               {% for n in range(5, 0, -1) %}
                 <option value="{{ n }}" {% if review.get('rating') == n|string %}selected{% endif %}>{{ "★" * n }} {{ n }}</option>
               {% endfor %}
             </select>
           </label>
         </div>
-        <p class="hint">Reviews post right away and are checked automatically. Please be respectful,
-          and don't include links, phone numbers, emails, or anyone's personal details.</p>
-        <button type="submit">Post review</button>
+        <p class="hint">{{ _("Reviews post right away and are checked automatically. Please be respectful, and don't include links, phone numbers, emails, or anyone's personal details.") }}</p>
+        <button type="submit">{{ _("Post review") }}</button>
       </fieldset>
     </form>
   </section>

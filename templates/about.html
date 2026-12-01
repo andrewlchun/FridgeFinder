@@ -1,12 +1,11 @@
 {% extends "base.html" %}
-{% block title %}About · FridgeFinder{% endblock %}
+{% block title %}{{ _("About") }} · FridgeFinder{% endblock %}
 
 {% block content %}
 <section class="page">
-  <h1>About FridgeFinder</h1>
-  <p>FridgeFinder helps people experiencing homelessness, and anyone else who needs a meal,
-     find community fridges nearby. These fridges are stocked by neighbors and free to everyone.</p>
-  <p>Each listing shows the address, hours, and a link for directions, so you can get there quickly.</p>
-  <p class="muted">Take what you need, give what you can.</p>
+  <h1>{{ _("About FridgeFinder") }}</h1>
+  <p>{{ _("FridgeFinder helps people experiencing homelessness, and anyone else who needs a meal, find community fridges nearby. These fridges are stocked by neighbors and free to everyone.") }}</p>
+  <p>{{ _("Each listing shows the address, hours, and a link for directions, so you can get there quickly.") }}</p>
+  <p class="muted">{{ _("Take what you need, give what you can.") }}</p>
 </section>
 {% endblock %}

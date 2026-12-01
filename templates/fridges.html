@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Find a Fridge · FridgeFinder{% endblock %}
+{% block title %}{{ _("Find a Fridge") }} · FridgeFinder{% endblock %}
 {% block head %}
 <link rel="stylesheet" href="{{ url_for('static', filename='vendor/leaflet/leaflet.css') }}">
 {% endblock %}
@@ -7,83 +7,106 @@
 {% block content %}
 <section class="page">
   <div class="page-head">
-    <h1>Find a Fridge</h1>
-    <a class="button secondary" href="{{ url_for('community.suggest_fridge') }}">+ Suggest a fridge</a>
+    <h1>{{ _("Find a Fridge") }}</h1>
+    <a class="button secondary" href="{{ url_for('community.suggest_fridge') }}">+ {{ _("Suggest a fridge") }}</a>
   </div>
 
   <form class="filters" method="get">
     <div class="filter-row">
-      <input type="text" name="q" value="{{ search }}" placeholder="Search name, street, or neighborhood" aria-label="Search">
-      <select name="city" aria-label="City">
-        <option value="">All cities</option>
+      <input type="text" name="q" value="{{ search }}" placeholder="{{ _('Search name, street, or neighborhood') }}" aria-label="{{ _('Search') }}">
+      <select name="city" aria-label="{{ _('City') }}">
+        <option value="">{{ _("All cities") }}</option>
         {% for city in cities %}
           <option value="{{ city }}" {% if city == selected_city %}selected{% endif %}>{{ city }}</option>
         {% endfor %}
       </select>
-      <select name="cost" aria-label="Cost">
-        <option value="">Any cost</option>
+      <select name="cost" aria-label="{{ _('Cost') }}">
+        <option value="">{{ _("Any cost") }}</option>
         {% for value, text in opt.COSTS if value != "unknown" %}
-          <option value="{{ value }}" {% if value == selected_cost %}selected{% endif %}>{{ text }}</option>
+          <option value="{{ value }}" {% if value == selected_cost %}selected{% endif %}>{{ _(text) }}</option>
+        {% endfor %}
+      </select>
+      <select name="has" aria-label="{{ _('Has') }}">
+        <option value="">{{ _("Has anything") }}</option>
+        {% for value, text in opt.OFFERINGS %}
+          <option value="{{ value }}" {% if value == has %}selected{% endif %}>{{ _(text) }}</option>
         {% endfor %}
       </select>
     </div>
     <div class="filter-row">
-      <label class="check"><input type="checkbox" name="no_id" value="1" {% if no_id %}checked{% endif %}> No ID required</label>
-      <label class="check"><input type="checkbox" name="no_immigration" value="1" {% if no_immigration %}checked{% endif %}> No immigration status questions</label>
-      <button type="submit">Filter</button>
-      {% if filtered %}<a class="clear-filters" href="{{ url_for('fridge_list') }}">Clear filters</a>{% endif %}
+      <label class="check"><input type="checkbox" name="open_now" value="1" {% if open_now %}checked{% endif %}> {{ _("Open now") }}</label>
+      <label class="check"><input type="checkbox" name="no_id" value="1" {% if no_id %}checked{% endif %}> {{ _("No ID required") }}</label>
+      <label class="check"><input type="checkbox" name="no_immigration" value="1" {% if no_immigration %}checked{% endif %}> {{ _("No immigration status questions") }}</label>
+      <label class="check"><input type="checkbox" name="wheelchair" value="1" {% if wheelchair %}checked{% endif %}> {{ _("Wheelchair accessible") }}</label>
+      <button type="submit">{{ _("Filter") }}</button>
+      {% if filtered %}<a class="clear-filters" href="{{ url_for('fridge_list') }}">{{ _("Clear filters") }}</a>{% endif %}
     </div>
   </form>
 
   {% if map_fridges %}
     <div class="map-wrap">
-      <div id="fridge-map" class="map" role="region" aria-label="Map of fridges"></div>
-      <button type="button" id="locate-me" class="map-locate" hidden>Near me</button>
+      <div id="fridge-map" class="map" role="region" aria-label="{{ _('Map of fridges') }}"></div>
+      <button type="button" id="locate-me" class="map-locate" hidden data-finding="{{ _('Finding you…') }}"
+              data-unavailable="{{ _('Location unavailable') }}" data-here="{{ _('You are here') }}">{{ _("Near me") }}</button>
     </div>
     <p class="map-legend muted">
-      <span class="dot active"></span> Open
-      <span class="dot paused"></span> Paused
-      <span class="dot closed"></span> Closed
-      {% if unmapped %} · {{ unmapped }} fridge{% if unmapped != 1 %}s{% endif %} below {% if unmapped != 1 %}aren't{% else %}isn't{% endif %} on the map yet{% endif %}
+      <span class="dot active"></span> {{ _("Open") }}
+      <span class="dot paused"></span> {{ _("Paused") }}
+      <span class="dot closed"></span> {{ _("Closed") }}
+      {% if unmapped %} · {{ ngettext("{count} fridge below isn't on the map yet", "{count} fridges below aren't on the map yet", unmapped) }}{% endif %}
     </p>
     <script type="application/json" id="fridge-map-data">{{ map_fridges|tojson }}</script>
+    <span id="fridge-map-labels" hidden data-open="{{ _('Open now') }}" data-closed="{{ _('Closed now') }}"
+          data-directions="{{ _('Get directions') }} →"></span>
   {% endif %}
 
   {% if fridges %}
-    <p class="muted results">{{ fridges|length }} fridge{% if fridges|length != 1 %}s{% endif %} found</p>
-    <div class="cards">
+    <div class="results-bar">
+      <p class="muted results">{{ ngettext("{count} fridge found", "{count} fridges found", fridges|length) }}</p>
+      <button type="button" class="secondary small-button" id="sort-nearest" hidden
+              data-finding="{{ _('Finding you…') }}" data-unavailable="{{ _('Location unavailable') }}"
+              data-sorted="{{ _('Sorted by distance') }}" data-unit="{{ _('mi away') }}">{{ _("Nearest first") }}</button>
+    </div>
+    <div class="cards" id="fridge-cards">
       {% for fridge in fridges %}
-        <a class="card" href="{{ url_for('fridge_detail', fridge_id=fridge['id']) }}">
+        <a class="card" href="{{ url_for('fridge_detail', fridge_id=fridge['id']) }}"
+           {% if fridge['latitude'] is not none %}data-lat="{{ fridge['latitude'] }}" data-lng="{{ fridge['longitude'] }}"{% endif %}>
           <h2>{{ fridge['name'] }}</h2>
           <p>{{ fridge['address'] }}</p>
           <p class="muted">
             {% if fridge['neighborhood'] %}{{ fridge['neighborhood'] }}, {% endif %}{{ fridge['city'] }}
           </p>
+          <p class="distance" hidden></p>
           <div class="tags">
             {% if fridge['status'] != 'active' %}
               <span class="badge">{{ opt.label(opt.STATUSES, fridge['status']) }}</span>
+            {% elif open_status[fridge['id']] %}
+              <span class="tag open">{{ _("Open now") }}</span>
+            {% elif open_status[fridge['id']] is sameas false %}
+              <span class="tag closed-now">{{ _("Closed now") }}</span>
             {% endif %}
             {% if fridge['cost'] != 'unknown' %}
               <span class="tag">{{ opt.label(opt.COSTS, fridge['cost']) }}</span>
             {% endif %}
             {% if fridge['id_requirement'] in opt.NO_ID_REQUIRED %}
-              <span class="tag">No ID required</span>
+              <span class="tag">{{ _("No ID required") }}</span>
             {% elif fridge['id_requirement'] == 'id_required' %}
-              <span class="tag warn">ID required</span>
+              <span class="tag warn">{{ _("ID required") }}</span>
             {% endif %}
             {% if fridge['immigration_check'] == 'no' %}
-              <span class="tag">No status questions</span>
+              <span class="tag">{{ _("No status questions") }}</span>
             {% elif fridge['immigration_check'] == 'yes' %}
-              <span class="tag warn">Asks immigration status</span>
+              <span class="tag warn">{{ _("Asks immigration status") }}</span>
             {% endif %}
+            {% if fridge['wheelchair'] == 'yes' %}<span class="tag">{{ _("Wheelchair accessible") }}</span>{% endif %}
           </div>
         </a>
       {% endfor %}
     </div>
   {% else %}
-    <p class="empty">No fridges match.
-      {% if filtered %}<a href="{{ url_for('fridge_list') }}">Clear the filters</a>, or{% endif %}
-      know one we're missing? <a href="{{ url_for('community.suggest_fridge') }}">Suggest a fridge</a>.</p>
+    <p class="empty">{{ _("No fridges match.") }}
+      {% if filtered %}<a href="{{ url_for('fridge_list') }}">{{ _("Clear the filters") }}</a>.{% endif %}
+      {{ _("Know one we're missing?") }} <a href="{{ url_for('community.suggest_fridge') }}">{{ _("Suggest a fridge") }}</a>.</p>
   {% endif %}
 </section>
 {% endblock %}
@@ -91,4 +114,5 @@
 {% block scripts %}
 <script src="{{ url_for('static', filename='vendor/leaflet/leaflet.js') }}"></script>
 <script src="{{ url_for('static', filename='map.js') }}"></script>
+<script src="{{ url_for('static', filename='nearby.js') }}"></script>
 {% endblock %}

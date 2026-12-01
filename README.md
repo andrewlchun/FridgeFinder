@@ -24,9 +24,45 @@ without a pin still appear in the list below the map.
 ## Filters
 
 Visitors can filter fridges by cost (free, pay what you can, low cost), by
-"No ID required", and by "No immigration status questions". Each fridge's page
-shows its cost, ID requirement, and whether it asks about immigration status.
-"Not sure" never counts as passing a filter.
+"Open now", "No ID required", "No immigration status questions", "Wheelchair
+accessible", and by what's usually available (produce, halal, baby formula,
+hygiene products, ...). "Not sure" never counts as passing a filter.
+
+**Nearest first** sorts the list by distance from the visitor. Their location is
+used only in their browser (`static/nearby.js`) and never sent to the server.
+
+## Fridge details
+
+- **Hours:** open 24/7, a weekly schedule (one opening per day; a closing time
+  before the opening time runs past midnight), or unknown. "Open now" uses
+  Boston time; set `FRIDGEFINDER_TZ` (e.g. `America/Chicago`) to change it.
+- **Access:** cost, ID requirement, immigration-status questions, wheelchair
+  access, lighting at night, indoors/outdoors.
+- **Usually available:** produce, dairy, bread, prepared meals, canned goods,
+  halal, kosher, vegetarian, baby food/formula, hygiene products, pet food.
+
+## Keeping listings current
+
+- A listing not verified in **60 days** (or never) shows visitors a note that
+  details may be out of date, and appears on the admin **Re-check** page. Admins
+  click **Verified today** (also on each fridge's page) after checking it.
+- Visitors can **Report a problem** on any fridge (gone or moved, closed when
+  it should be open, unsafe, wrong information). Reports are screened like
+  reviews, limited to 1 per fridge per visitor per day, never shown publicly,
+  and listed on the admin **Problems** page until resolved.
+
+## Languages
+
+The visitor-facing site is available in English, Spanish, Haitian Creole,
+Portuguese, Chinese (Simplified), and Vietnamese. Visitors pick a language in
+the header (remembered in a cookie); first-time visitors get their browser's
+preferred language if it's one of these. Admin pages are in English.
+
+Translations live in `translations/<code>.json`, mapping the English text to the
+translation; anything missing falls back to English. **They were machine-written
+and should be reviewed by native speakers** before launch, especially Haitian
+Creole and Vietnamese. To change wording, edit the English text in the template
+or code (wrapped in `_("...")`) and the matching key in each translation file.
 
 ## Community contributions
 
@@ -45,8 +81,9 @@ Implemented in `moderation.py`:
   privacy), mostly-capital-letter shouting, repeated characters or words, and
   text that isn't really words. The visitor is told what to fix; blocked text
   is never saved.
-- **Limits per visitor:** 1 review per fridge per day, 5 reviews per day, and
-  3 fridge suggestions per day. Duplicate reviews are rejected.
+- **Limits per visitor:** 1 review per fridge per day, 5 reviews per day,
+  3 fridge suggestions per day, and 5 problem reports per day (1 per fridge).
+  Duplicate reviews are rejected.
 - **Bot trap:** a hidden form field that people never see; posts that fill it
   in are dropped.
 - **Community reports:** any visitor can report a review. Once 3 different
@@ -65,7 +102,9 @@ Admins can log in to:
 - work through the **Queue** of suggested fridges: edit the details, then
   **Approve and publish** (adds it to the site) or **Deny and delete**;
 - see **Hidden reviews** (hidden by community reports) and restore or delete
-  them. This is optional; hidden reviews stay hidden on their own.
+  them. This is optional; hidden reviews stay hidden on their own;
+- work through **Problems** reported by visitors, and the **Re-check** list of
+  listings that haven't been verified in 60 days.
 
 ### Default admin login
 

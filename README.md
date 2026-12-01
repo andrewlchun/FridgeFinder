@@ -21,9 +21,49 @@ and [OpenStreetMap](https://www.openstreetmap.org/) map tiles). When adding or
 editing a fridge, admins click the map to drop a pin where it is. Fridges
 without a pin still appear in the list below the map.
 
+## Filters
+
+Visitors can filter fridges by cost (free, pay what you can, low cost), by
+"No ID required", and by "No immigration status questions". Each fridge's page
+shows its cost, ID requirement, and whether it asks about immigration status.
+"Not sure" never counts as passing a filter.
+
+## Community contributions
+
+- **Suggest a fridge** (`/fridges/suggest`): anyone can submit a fridge. It
+  goes into the admin queue and isn't public until approved.
+- **Reviews**: anyone can add a review (with an optional 1-5 rating) on a
+  fridge's page. Reviews post immediately after automatic screening.
+
+### Automatic screening (no admin needed)
+
+Implemented in `moderation.py`:
+
+- **Blocked before posting:** offensive language (including disguised
+  spellings like "sh1t"), links, phone numbers and email addresses (for
+  privacy), mostly-capital-letter shouting, repeated characters or words, and
+  text that isn't really words. The visitor is told what to fix; blocked text
+  is never saved.
+- **Limits per visitor:** 1 review per fridge per day, 5 reviews per day, and
+  3 fridge suggestions per day. Duplicate reviews are rejected.
+- **Bot trap:** a hidden form field that people never see; posts that fill it
+  in are dropped.
+- **Community reports:** any visitor can report a review. Once 3 different
+  visitors report it, it's hidden automatically.
+
+Visitors are identified only by a salted hash of their IP address; raw IP
+addresses are never stored. If you deploy behind a proxy or load balancer,
+configure Flask's `ProxyFix` so the real visitor IP is used.
+
 ## Admin accounts
 
-Admins can log in to add, edit, and delete fridges.
+Admins can log in to:
+
+- add, edit, and delete fridges directly;
+- work through the **Queue** of suggested fridges: edit the details, then
+  **Approve and publish** (adds it to the site) or **Deny and delete**;
+- see **Hidden reviews** (hidden by community reports) and restore or delete
+  them. This is optional; hidden reviews stay hidden on their own.
 
 ### Default admin login
 

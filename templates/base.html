@@ -16,10 +16,14 @@
       <a href="{{ url_for('about') }}">About</a>
       {% if g.user %}
         <a href="{{ url_for('admin.new_fridge') }}">+ Add fridge</a>
+        <a href="{{ url_for('admin.submissions') }}">Queue{% if pending_submissions %} <span class="count-pill">{{ pending_submissions }}</span>{% endif %}</a>
+        {% if hidden_reviews %}<a href="{{ url_for('admin.reviews') }}">Hidden reviews <span class="count-pill grey">{{ hidden_reviews }}</span></a>{% endif %}
         <form class="inline" method="post" action="{{ url_for('auth.logout') }}">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <button type="submit" class="link">Log out</button>
         </form>
+      {% else %}
+        <a href="{{ url_for('community.suggest_fridge') }}">Suggest a fridge</a>
       {% endif %}
     </nav>
   </header>

@@ -12,7 +12,17 @@
     {% if fridge['hours'] %}<p><strong>Hours:</strong> {{ fridge['hours'] }}</p>{% endif %}
     {% if fridge['notes'] %}<p class="description">{{ fridge['notes'] }}</p>{% endif %}
     {% if fridge['contact'] %}<p><strong>Contact:</strong> {{ fridge['contact'] }}</p>{% endif %}
-    <p><strong>Status:</strong> {{ fridge['status']|capitalize }}</p>
+    <p><strong>Status:</strong> {{ opt.label(opt.STATUSES, fridge['status']) }}</p>
+
+    <dl class="access">
+      <div><dt>Cost</dt><dd>{{ opt.label(opt.COSTS, fridge['cost']) }}</dd></div>
+      <div><dt>ID</dt>
+        <dd class="{{ 'ok' if fridge['id_requirement'] in opt.NO_ID_REQUIRED else ('warn' if fridge['id_requirement'] == 'id_required') }}">
+          {{ opt.label(opt.ID_REQUIREMENTS, fridge['id_requirement']) }}</dd></div>
+      <div><dt>Immigration status</dt>
+        <dd class="{{ 'ok' if fridge['immigration_check'] == 'no' else ('warn' if fridge['immigration_check'] == 'yes') }}">
+          {{ opt.label(opt.IMMIGRATION_CHECKS, fridge['immigration_check']) }}</dd></div>
+    </dl>
     {% if fridge['last_verified'] %}
       <p class="muted">Last verified {{ fridge['last_verified'] }}{% if fridge['source'] %} · Source: {{ fridge['source'] }}{% endif %}</p>
     {% endif %}
@@ -39,5 +49,69 @@
       </form>
     </div>
   {% endif %}
+
+  <section class="reviews" id="reviews">
+    <h2>Reviews and tips
+      {% if average %}<span class="rating-summary">★ {{ average }} <span class="muted">({{ rating_count }} rating{% if rating_count != 1 %}s{% endif %})</span></span>{% endif %}
+    </h2>
+
+    {% for r in reviews %}
+      <article class="review">
+        <header>
+          <strong>{{ r['author_name'] or "Anonymous" }}</strong>
+          {% if r['rating'] %}<span class="stars" aria-label="{{ r['rating'] }} out of 5">{{ "★" * r['rating'] }}{{ "☆" * (5 - r['rating']) }}</span>{% endif %}
+          <span class="muted">{{ r['created_at'][:10] }}</span>
+        </header>
+        <p class="description">{{ r['body'] }}</p>
+        <div class="review-actions">
+          <form class="inline" method="post" action="{{ url_for('community.report_review', review_id=r['id']) }}"
+                onsubmit="return confirm('Report this review as inappropriate? Reviews reported by {{ report_threshold }} people are hidden automatically.');">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="link small muted-link">Report</button>
+          </form>
+          {% if g.user %}
+            <form class="inline" method="post" action="{{ url_for('admin.delete_review', review_id=r['id']) }}"
+                  onsubmit="return confirm('Delete this review?');">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="next" value="{{ url_for('fridge_detail', fridge_id=fridge['id']) }}#reviews">
+              <button type="submit" class="link small danger-link">Delete</button>
+            </form>
+          {% endif %}
+        </div>
+      </article>
+    {% else %}
+      <p class="muted">No reviews yet. Been here recently? Share what you found.</p>
+    {% endfor %}
+
+    <form class="form review-form" method="post" action="{{ url_for('community.add_review', fridge_id=fridge['id']) }}#reviews">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="hp" aria-hidden="true">
+        <label>Leave this empty <input type="text" name="website" tabindex="-1" autocomplete="off"></label>
+      </div>
+      <fieldset>
+        <legend>Add a review</legend>
+        <label>What should people know?
+          <textarea name="body" rows="4" minlength="10" maxlength="1000" required
+                    placeholder="Was it stocked? Is it easy to find? Hours or anything else that's changed?">{{ review.get('body', '') }}</textarea>
+        </label>
+        <div class="row">
+          <label>Your name (optional)
+            <input type="text" name="author_name" maxlength="50" value="{{ review.get('author_name', '') }}" placeholder="Anonymous">
+          </label>
+          <label>Rating (optional)
+            <select name="rating">
+              <option value="">No rating</option>
+              {% for n in range(5, 0, -1) %}
+                <option value="{{ n }}" {% if review.get('rating') == n|string %}selected{% endif %}>{{ "★" * n }} {{ n }}</option>
+              {% endfor %}
+            </select>
+          </label>
+        </div>
+        <p class="hint">Reviews post right away and are checked automatically. Please be respectful,
+          and don't include links, phone numbers, emails, or anyone's personal details.</p>
+        <button type="submit">Post review</button>
+      </fieldset>
+    </form>
+  </section>
 </section>
 {% endblock %}

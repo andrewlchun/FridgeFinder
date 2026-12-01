@@ -6,17 +6,33 @@
 
 {% block content %}
 <section class="page">
-  <h1>Find a Fridge</h1>
+  <div class="page-head">
+    <h1>Find a Fridge</h1>
+    <a class="button secondary" href="{{ url_for('community.suggest_fridge') }}">+ Suggest a fridge</a>
+  </div>
 
   <form class="filters" method="get">
-    <input type="text" name="q" value="{{ search }}" placeholder="Search name, street, or neighborhood">
-    <select name="city">
-      <option value="">All cities</option>
-      {% for city in cities %}
-        <option value="{{ city }}" {% if city == selected_city %}selected{% endif %}>{{ city }}</option>
-      {% endfor %}
-    </select>
-    <button type="submit">Filter</button>
+    <div class="filter-row">
+      <input type="text" name="q" value="{{ search }}" placeholder="Search name, street, or neighborhood" aria-label="Search">
+      <select name="city" aria-label="City">
+        <option value="">All cities</option>
+        {% for city in cities %}
+          <option value="{{ city }}" {% if city == selected_city %}selected{% endif %}>{{ city }}</option>
+        {% endfor %}
+      </select>
+      <select name="cost" aria-label="Cost">
+        <option value="">Any cost</option>
+        {% for value, text in opt.COSTS if value != "unknown" %}
+          <option value="{{ value }}" {% if value == selected_cost %}selected{% endif %}>{{ text }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="filter-row">
+      <label class="check"><input type="checkbox" name="no_id" value="1" {% if no_id %}checked{% endif %}> No ID required</label>
+      <label class="check"><input type="checkbox" name="no_immigration" value="1" {% if no_immigration %}checked{% endif %}> No immigration status questions</label>
+      <button type="submit">Filter</button>
+      {% if filtered %}<a class="clear-filters" href="{{ url_for('fridge_list') }}">Clear filters</a>{% endif %}
+    </div>
   </form>
 
   {% if map_fridges %}
@@ -43,14 +59,31 @@
           <p class="muted">
             {% if fridge['neighborhood'] %}{{ fridge['neighborhood'] }}, {% endif %}{{ fridge['city'] }}
           </p>
-          {% if fridge['status'] != 'active' %}
-            <span class="badge">{{ fridge['status'] }}</span>
-          {% endif %}
+          <div class="tags">
+            {% if fridge['status'] != 'active' %}
+              <span class="badge">{{ opt.label(opt.STATUSES, fridge['status']) }}</span>
+            {% endif %}
+            {% if fridge['cost'] != 'unknown' %}
+              <span class="tag">{{ opt.label(opt.COSTS, fridge['cost']) }}</span>
+            {% endif %}
+            {% if fridge['id_requirement'] in opt.NO_ID_REQUIRED %}
+              <span class="tag">No ID required</span>
+            {% elif fridge['id_requirement'] == 'id_required' %}
+              <span class="tag warn">ID required</span>
+            {% endif %}
+            {% if fridge['immigration_check'] == 'no' %}
+              <span class="tag">No status questions</span>
+            {% elif fridge['immigration_check'] == 'yes' %}
+              <span class="tag warn">Asks immigration status</span>
+            {% endif %}
+          </div>
         </a>
       {% endfor %}
     </div>
   {% else %}
-    <p class="empty">No fridges found. Try a different search, or check back soon!</p>
+    <p class="empty">No fridges match.
+      {% if filtered %}<a href="{{ url_for('fridge_list') }}">Clear the filters</a>, or{% endif %}
+      know one we're missing? <a href="{{ url_for('community.suggest_fridge') }}">Suggest a fridge</a>.</p>
   {% endif %}
 </section>
 {% endblock %}

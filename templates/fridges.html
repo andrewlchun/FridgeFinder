@@ -54,7 +54,7 @@
     <div class="cards">
       {% for fridge in fridges %}
         <a class="card" href="{{ url_for('fridge_detail', fridge_id=fridge['id']) }}">
-          <h3>{{ fridge['name'] }}</h3>
+          <h2>{{ fridge['name'] }}</h2>
           <p>{{ fridge['address'] }}</p>
           <p class="muted">
             {% if fridge['neighborhood'] %}{{ fridge['neighborhood'] }}, {% endif %}{{ fridge['city'] }}

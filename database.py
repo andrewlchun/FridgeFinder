@@ -36,13 +36,17 @@ NEW_FRIDGE_COLUMNS = {"latitude": "REAL", "longitude": "REAL"}
 # These are NOT real fridges -- replace them with verified listings.
 SAMPLE_FRIDGES = [
     ("Sample Fridge A", "123 Example St", "Jamaica Plain", "Boston",
-     "24/7", None, "Placeholder entry for testing.", "active", None, "Sample data"),
+     "24/7", None, "Placeholder entry for testing.", "active", None, "Sample data",
+     42.3097, -71.1151),
     ("Sample Fridge B", "45 Placeholder Ave", "Dorchester", "Boston",
-     "8am-8pm", None, "Placeholder entry for testing.", "active", None, "Sample data"),
+     "8am-8pm", None, "Placeholder entry for testing.", "active", None, "Sample data",
+     42.3016, -71.0676),
     ("Sample Fridge C", "9 Test Rd", "Central Square", "Cambridge",
-     "24/7", None, "Placeholder entry for testing.", "active", None, "Sample data"),
+     "24/7", None, "Placeholder entry for testing.", "active", None, "Sample data",
+     42.3655, -71.1038),
     ("Sample Fridge D", "77 Demo St", "Union Square", "Somerville",
-     None, None, "Placeholder entry for testing.", "paused", None, "Sample data"),
+     None, None, "Placeholder entry for testing.", "paused", None, "Sample data",
+     42.3796, -71.0935),
 ]
 
 
@@ -68,9 +72,18 @@ def init_db():
     if conn.execute("SELECT COUNT(*) FROM fridges").fetchone()[0] == 0:
         conn.executemany(
             "INSERT INTO fridges (name, address, neighborhood, city, hours, contact,"
-            " notes, status, last_verified, source) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " notes, status, last_verified, source, latitude, longitude)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             SAMPLE_FRIDGES,
         )
+    else:
+        # Databases made before sample fridges had coordinates: fill them in.
+        for sample in SAMPLE_FRIDGES:
+            conn.execute(
+                "UPDATE fridges SET latitude = ?, longitude = ? WHERE name = ?"
+                " AND source = 'Sample data' AND latitude IS NULL",
+                (sample[10], sample[11], sample[0]),
+            )
     if conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0:
         # Default admin so a fresh install can log in. The password is public
         # (it's in the README): change it with `flask --app app create-admin administrator`.

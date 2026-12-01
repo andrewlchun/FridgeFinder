@@ -1,5 +1,8 @@
 {% extends "base.html" %}
 {% block title %}Find a Fridge · FridgeFinder{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='vendor/leaflet/leaflet.css') }}">
+{% endblock %}
 
 {% block content %}
 <section class="page">
@@ -15,6 +18,20 @@
     </select>
     <button type="submit">Filter</button>
   </form>
+
+  {% if map_fridges %}
+    <div class="map-wrap">
+      <div id="fridge-map" class="map" role="region" aria-label="Map of fridges"></div>
+      <button type="button" id="locate-me" class="map-locate" hidden>Near me</button>
+    </div>
+    <p class="map-legend muted">
+      <span class="dot active"></span> Open
+      <span class="dot paused"></span> Paused
+      <span class="dot closed"></span> Closed
+      {% if unmapped %} · {{ unmapped }} fridge{% if unmapped != 1 %}s{% endif %} below {% if unmapped != 1 %}aren't{% else %}isn't{% endif %} on the map yet{% endif %}
+    </p>
+    <script type="application/json" id="fridge-map-data">{{ map_fridges|tojson }}</script>
+  {% endif %}
 
   {% if fridges %}
     <p class="muted results">{{ fridges|length }} fridge{% if fridges|length != 1 %}s{% endif %} found</p>
@@ -36,4 +53,9 @@
     <p class="empty">No fridges found. Try a different search, or check back soon!</p>
   {% endif %}
 </section>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='vendor/leaflet/leaflet.js') }}"></script>
+<script src="{{ url_for('static', filename='map.js') }}"></script>
 {% endblock %}

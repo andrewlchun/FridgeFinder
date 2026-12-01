@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{% block title %}FridgeFinder{% endblock %}</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+  {% block head %}{% endblock %}
 </head>
 <body>
   <header>
@@ -36,5 +37,6 @@
     Made by the FridgeFinder team · Take what you need, give what you can
     {% if not g.user %} · <a href="{{ url_for('auth.login') }}">Admin login</a>{% endif %}
   </footer>
+  {% block scripts %}{% endblock %}
 </body>
 </html>

@@ -13,6 +13,14 @@ python app.py
 Then open http://localhost:5000. The database (`fridgefinder.db`) is created
 on first run with a few placeholder fridges.
 
+## Map
+
+The "Find a Fridge" page shows every fridge with a location on a map
+(using [Leaflet](https://leafletjs.com/), included in `static/vendor/leaflet`,
+and [OpenStreetMap](https://www.openstreetmap.org/) map tiles). When adding or
+editing a fridge, admins click the map to drop a pin where it is. Fridges
+without a pin still appear in the list below the map.
+
 ## Admin accounts
 
 Admins can log in to add, edit, and delete fridges.

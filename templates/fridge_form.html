@@ -1,5 +1,8 @@
 {% extends "base.html" %}
 {% block title %}{{ "Edit " ~ fridge['name'] if editing else "Add a fridge" }} · FridgeFinder{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='vendor/leaflet/leaflet.css') }}">
+{% endblock %}
 
 {% block content %}
 <section class="page narrow">
@@ -55,8 +58,10 @@
           <input type="text" name="longitude" value="{{ fridge['longitude'] }}" inputmode="decimal" placeholder="e.g. -71.1151">
         </label>
       </div>
-      <p class="hint">Optional. Coordinates put the pin in the exact spot for directions.
-        In Google Maps, right-click the location and click the numbers to copy them.</p>
+      <p class="hint">Click the map to drop a pin where the fridge is (drag it to adjust), or type
+        coordinates. Fridges need a pin to appear on the map.
+        <button type="button" id="clear-location" class="link small">Remove pin</button></p>
+      <div id="location-picker" class="map picker" aria-label="Pick the fridge's location"></div>
     </fieldset>
 
     <fieldset>
@@ -82,4 +87,9 @@
     <button type="submit">{{ "Save changes" if editing else "Add fridge" }}</button>
   </form>
 </section>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='vendor/leaflet/leaflet.js') }}"></script>
+<script src="{{ url_for('static', filename='map.js') }}"></script>
 {% endblock %}

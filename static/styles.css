@@ -155,3 +155,20 @@ button.danger:hover { background: #8a1f17; }
 .description { white-space: pre-line; margin: 12px 0; }
 footer a { color: inherit; }
 @media (max-width: 600px) { button.link { margin-left: 0; } }
+
+/* Maps */
+.map-wrap { position: relative; margin-bottom: 8px; }
+.map { height: 420px; border-radius: 14px; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.06); z-index: 0; background: #e8efe9; }
+.map.picker { height: 320px; }
+.map-locate { position: absolute; top: 12px; right: 12px; z-index: 500; padding: 8px 14px; font-size: 0.9rem;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2); }
+.map-legend { font-size: 0.9rem; margin-bottom: 20px; }
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin: 0 4px 0 10px; vertical-align: middle; }
+.dot:first-child { margin-left: 0; }
+.dot.active { background: #2e7d4f; } .dot.paused { background: #c47f17; } .dot.closed { background: #8a8f8b; }
+.map-popup { font-family: inherit; font-size: 0.95rem; line-height: 1.5; min-width: 180px; }
+.map-popup-title { display: block; font-weight: 700; color: #2e7d4f; font-size: 1rem; margin-bottom: 2px; }
+.map-popup-directions { display: inline-block; margin-top: 6px; color: #2e7d4f; font-weight: 600; }
+.map-popup .badge { margin-top: 4px; }
+button.link.small { margin-left: 6px; font-size: 0.9rem; color: #2e7d4f; text-decoration: underline; }
+@media (max-width: 600px) { .map { height: 320px; } }

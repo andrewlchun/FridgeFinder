@@ -1,7 +1,7 @@
 import os
 import secrets
 
-from flask import Flask, render_template, request, jsonify, abort
+from flask import Flask, render_template, request, jsonify, abort, url_for
 from database import get_db, init_db
 import admin
 import auth
@@ -72,8 +72,21 @@ def fridge_list():
         "SELECT DISTINCT city FROM fridges ORDER BY city"
     )]
     db.close()
+    map_fridges = [
+        {
+            "id": f["id"], "name": f["name"], "address": f["address"],
+            "neighborhood": f["neighborhood"], "city": f["city"],
+            "hours": f["hours"], "status": f["status"],
+            "lat": f["latitude"], "lng": f["longitude"],
+            "url": url_for("fridge_detail", fridge_id=f["id"]),
+        }
+        for f in fridges
+        if f["latitude"] is not None and f["longitude"] is not None
+    ]
     return render_template("fridges.html", fridges=fridges, cities=cities,
-                           selected_city=city, search=search)
+                           selected_city=city, search=search,
+                           map_fridges=map_fridges,
+                           unmapped=len(fridges) - len(map_fridges))
 
 
 @app.route("/fridges/<int:fridge_id>")

@@ -1,8 +1,40 @@
+import os
+import secrets
+
 from flask import Flask, render_template, request, jsonify, abort
 from database import get_db, init_db
+import admin
+import auth
 
 app = Flask(__name__)
-init_db()  # make sure the table exists when the app starts
+
+
+def load_secret_key():
+    """Signs login sessions. Set SECRET_KEY in production; otherwise one is
+    generated once and kept in instance/secret_key (not committed to git)."""
+    if os.environ.get("SECRET_KEY"):
+        return os.environ["SECRET_KEY"]
+    os.makedirs(app.instance_path, exist_ok=True)
+    path = os.path.join(app.instance_path, "secret_key")
+    if not os.path.exists(path):
+        with open(path, "w") as f:
+            f.write(secrets.token_hex(32))
+        os.chmod(path, 0o600)
+    with open(path) as f:
+        return f.read().strip()
+
+
+app.config.update(
+    SECRET_KEY=load_secret_key(),
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Lax",
+    # Send the login cookie only over HTTPS once deployed (set COOKIE_SECURE=1).
+    SESSION_COOKIE_SECURE=os.environ.get("COOKIE_SECURE") == "1",
+)
+app.register_blueprint(auth.bp)
+app.register_blueprint(admin.bp)
+
+init_db()  # make sure the tables exist when the app starts
 
 
 @app.route("/")
@@ -66,6 +98,12 @@ def api_fridges():
     rows = db.execute("SELECT * FROM fridges WHERE status = 'active'").fetchall()
     db.close()
     return jsonify([dict(row) for row in rows])
+
+
+@app.errorhandler(403)
+def forbidden(error):
+    return render_template("404.html", title="Not allowed",
+                           message="You don't have permission to do that."), 403
 
 
 @app.errorhandler(404)

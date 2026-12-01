@@ -46,6 +46,10 @@ SAMPLE_FRIDGES = [
 ]
 
 
+DEFAULT_ADMIN_USERNAME = "administrator"
+DEFAULT_ADMIN_PASSWORD = "Password123"
+
+
 def get_db():
     """Open a connection whose rows can be read like dicts (row['name'])."""
     conn = sqlite3.connect(DB_PATH)
@@ -66,6 +70,14 @@ def init_db():
             "INSERT INTO fridges (name, address, neighborhood, city, hours, contact,"
             " notes, status, last_verified, source) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             SAMPLE_FRIDGES,
+        )
+    if conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0:
+        # Default admin so a fresh install can log in. The password is public
+        # (it's in the README): change it with `flask --app app create-admin administrator`.
+        from werkzeug.security import generate_password_hash
+        conn.execute(
+            "INSERT INTO users (username, password_hash, is_admin) VALUES (?, ?, 1)",
+            (DEFAULT_ADMIN_USERNAME, generate_password_hash(DEFAULT_ADMIN_PASSWORD)),
         )
     conn.commit()
     conn.close()

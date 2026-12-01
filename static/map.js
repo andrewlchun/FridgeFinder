@@ -32,6 +32,8 @@
     var place = [fridge.neighborhood, fridge.city].filter(Boolean).join(", ");
     if (place) box.appendChild(el("div", "muted", place));
     if (fridge.hours) box.appendChild(el("div", null, "Hours: " + fridge.hours));
+    var access = [fridge.cost, fridge.id_label].filter(Boolean).join(" · ");
+    if (access) box.appendChild(el("div", "map-popup-access", access));
     if (fridge.status !== "active") box.appendChild(el("span", "badge", fridge.status));
     var directions = el("a", "map-popup-directions", "Get directions →");
     directions.href = "https://www.google.com/maps/search/?api=1&query=" +

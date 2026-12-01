@@ -167,8 +167,72 @@ footer a { color: inherit; }
 .dot:first-child { margin-left: 0; }
 .dot.active { background: #2e7d4f; } .dot.paused { background: #c47f17; } .dot.closed { background: #8a8f8b; }
 .map-popup { font-family: inherit; font-size: 0.95rem; line-height: 1.5; min-width: 180px; }
-.map-popup-title { display: block; font-weight: 700; color: #2e7d4f; font-size: 1rem; margin-bottom: 2px; }
-.map-popup-directions { display: inline-block; margin-top: 6px; color: #2e7d4f; font-weight: 600; }
+.leaflet-container a.map-popup-title { display: block; font-weight: 700; color: #2e7d4f; font-size: 1rem; margin-bottom: 2px; }
+.leaflet-container a.map-popup-directions { display: inline-block; margin-top: 6px; color: #2e7d4f; font-weight: 600; }
 .map-popup .badge { margin-top: 4px; }
 button.link.small { margin-left: 6px; font-size: 0.9rem; color: #2e7d4f; text-decoration: underline; }
 @media (max-width: 600px) { .map { height: 320px; } }
+
+/* Filters */
+.filters { flex-direction: column; }
+.filter-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.filters select { min-width: 140px; }
+label.check { display: inline-flex; align-items: center; gap: 6px; padding: 8px 4px; cursor: pointer; }
+label.check input { width: 18px; height: 18px; accent-color: #2e7d4f; }
+.clear-filters { color: #2e7d4f; }
+.page-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 20px; }
+.page-head h1 { margin-bottom: 0; }
+
+/* Tags on cards */
+.tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.tags .badge { margin-top: 0; }
+.tag { display: inline-block; padding: 2px 10px; border-radius: 20px; background: #dff0e5; color: #1f4d32; font-size: 0.85rem; }
+.tag.warn { background: #fbe9d0; color: #8a5a12; }
+
+/* Access details on fridge page */
+.access { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin: 16px 0; }
+.access div { background: #f6faf7; border-radius: 10px; padding: 10px 14px; }
+.access dt { font-size: 0.85rem; color: #7a8a80; }
+.access dd { font-weight: 600; }
+.access dd.ok { color: #2e7d4f; }
+.access dd.warn { color: #8a5a12; }
+
+/* Reviews */
+.reviews { margin-top: 32px; }
+.reviews h2 { font-size: 1.5rem; margin-bottom: 12px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px; }
+.rating-summary { font-size: 1.1rem; color: #c47f17; font-weight: 600; }
+.review { background: white; border-radius: 14px; padding: 16px 20px; margin-bottom: 12px; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.06); }
+.review header { display: flex; flex-wrap: wrap; gap: 10px; align-items: baseline; margin-bottom: 4px; }
+.review .description { margin: 4px 0; }
+.stars { color: #c47f17; letter-spacing: 1px; }
+.review-actions { display: flex; gap: 4px; }
+.review-actions button.link { margin-left: 0; margin-right: 12px; }
+button.link.muted-link { color: #7a8a80; text-decoration: none; }
+button.link.muted-link:hover { color: #8a1f17; }
+button.link.danger-link { color: #b3261e; }
+.review-form { margin-top: 20px; }
+.review-form > fieldset > button { align-self: flex-start; }
+
+/* Suggestion form and queue */
+.lead { font-size: 1.05rem; color: #4a5a50; margin-bottom: 20px; }
+.callout { background: #fff8ec; border: 1px solid #f0dcb8; border-radius: 12px; padding: 14px 18px; margin-bottom: 20px; }
+.callout p { margin-bottom: 6px; }
+.callout p:last-child { margin-bottom: 0; }
+.form-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+button.secondary { background: white; color: #2e7d4f; border: 2px solid #2e7d4f; padding: 10px 20px; }
+button.secondary:hover { background: #dff0e5; }
+.deny-form { margin-top: 24px; padding-top: 20px; border-top: 1px solid #dfe8e2; }
+.queue { display: flex; flex-direction: column; gap: 12px; }
+.queue-item { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.queue-meta { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font-size: 0.9rem; }
+.review-link { color: #2e7d4f; font-weight: 600; }
+.count-pill { display: inline-block; min-width: 20px; padding: 0 7px; border-radius: 10px; background: #b3261e; color: white; font-size: 0.8rem; text-align: center; line-height: 20px; }
+.count-pill.grey { background: #7a8a80; }
+.map-popup-access { color: #4a5a50; font-size: 0.9rem; }
+
+/* Honeypot: hidden from people, visible to naive bots */
+.hp { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
+
+/* Fixes: checkboxes and review headers must not inherit text-input / site-header layout */
+.filters label.check input { flex: none; min-width: 0; padding: 0; border: none; }
+.review header { padding: 0; justify-content: flex-start; }

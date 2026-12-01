@@ -167,8 +167,8 @@ footer a { color: inherit; }
 .dot:first-child { margin-left: 0; }
 .dot.active { background: #2e7d4f; } .dot.paused { background: #c47f17; } .dot.closed { background: #8a8f8b; }
 .map-popup { font-family: inherit; font-size: 0.95rem; line-height: 1.5; min-width: 180px; }
-.map-popup-title { display: block; font-weight: 700; color: #2e7d4f; font-size: 1rem; margin-bottom: 2px; }
-.map-popup-directions { display: inline-block; margin-top: 6px; color: #2e7d4f; font-weight: 600; }
+.leaflet-container a.map-popup-title { display: block; font-weight: 700; color: #2e7d4f; font-size: 1rem; margin-bottom: 2px; }
+.leaflet-container a.map-popup-directions { display: inline-block; margin-top: 6px; color: #2e7d4f; font-weight: 600; }
 .map-popup .badge { margin-top: 4px; }
 button.link.small { margin-left: 6px; font-size: 0.9rem; color: #2e7d4f; text-decoration: underline; }
 @media (max-width: 600px) { .map { height: 320px; } }

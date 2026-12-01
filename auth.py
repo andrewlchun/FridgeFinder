@@ -29,9 +29,17 @@ MAX_FAILS_PER_ACCOUNT = 5
 MAX_FAILS_PER_VISITOR = 20
 
 
+def _password_fingerprint(password_hash):
+    """Short keyed digest of the stored password hash. Kept in the session so
+    that changing the password ends every other session (e.g. a stolen one)."""
+    return _hash("session", password_hash)[:32]
+
+
 @bp.before_app_request
 def load_logged_in_user():
     g.user = None
+    if request.endpoint == "static":  # stylesheets/scripts don't need the user
+        return
     user_id = session.get("user_id")
     if user_id is None:
         return
@@ -39,11 +47,15 @@ def load_logged_in_user():
         session.clear()
         flash("Your admin session expired. Please log in again.")
         return
-    g.user = get_db().execute(
-        "SELECT id, username, is_admin FROM users WHERE id = ?", (user_id,)
+    user = get_db().execute(
+        "SELECT id, username, is_admin, password_hash FROM users WHERE id = ?", (user_id,)
     ).fetchone()
-    if g.user is None:  # account was deleted
+    if user is None or not hmac.compare_digest(
+            session.get("pw", ""), _password_fingerprint(user["password_hash"])):
+        # Account deleted, or its password changed since this session logged in.
         session.clear()
+        return
+    g.user = user
 
 
 @bp.before_app_request
@@ -101,9 +113,10 @@ def _login_keys(username):
 
 def _too_many_failures(db, visitor_key, account_key):
     since = time.time() - LOGIN_WINDOW
-    count = lambda key: db.execute(
-        "SELECT COUNT(*) FROM login_attempts WHERE key = ? AND created_at > ?", (key, since)
-    ).fetchone()[0]
+
+    def count(key):
+        return db.execute("SELECT COUNT(*) FROM login_attempts WHERE key = ? AND created_at > ?",
+                          (key, since)).fetchone()[0]
     return count(account_key) >= MAX_FAILS_PER_ACCOUNT or count(visitor_key) >= MAX_FAILS_PER_VISITOR
 
 
@@ -138,6 +151,7 @@ def login():
             session.clear()  # new session on login (prevents session fixation)
             session["user_id"] = user["id"]
             session["login_at"] = time.time()
+            session["pw"] = _password_fingerprint(user["password_hash"])
             session["default_password"] = password == DEFAULT_ADMIN_PASSWORD
             flash(f"Logged in as {username}.")
             return redirect(safe_next(request.form.get("next"), url_for("home")))
@@ -173,9 +187,11 @@ def change_password():
         if problem:
             flash(problem, "error")
         else:
-            db.execute("UPDATE users SET password_hash = ? WHERE id = ?",
-                       (generate_password_hash(new), g.user["id"]))
+            new_hash = generate_password_hash(new)
+            db.execute("UPDATE users SET password_hash = ? WHERE id = ?", (new_hash, g.user["id"]))
             db.commit()
+            # This session stays logged in; every other session for this account ends.
+            session["pw"] = _password_fingerprint(new_hash)
             session["default_password"] = False
             flash("Your password was changed.")
             return redirect(url_for("home"))

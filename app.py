@@ -1,7 +1,7 @@
 import os
 import secrets
 
-from flask import Flask, abort, g, jsonify, render_template, request, url_for
+from flask import Flask, g, jsonify, render_template, request, url_for
 from werkzeug.routing import IntegerConverter
 
 import admin

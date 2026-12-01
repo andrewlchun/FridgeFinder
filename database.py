@@ -3,6 +3,7 @@ import re
 import sqlite3
 
 from flask import g, has_app_context
+from werkzeug.security import generate_password_hash
 
 DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fridgefinder.db")
 
@@ -56,7 +57,6 @@ CREATE TABLE IF NOT EXISTS reviews (
     visitor_hash TEXT,
     created_at   TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
-CREATE INDEX IF NOT EXISTS reviews_fridge ON reviews (fridge_id, status);
 
 -- One row per visitor per review they reported; enough distinct reports hide it.
 CREATE TABLE IF NOT EXISTS review_reports (
@@ -76,7 +76,7 @@ CREATE INDEX IF NOT EXISTS login_attempts_key ON login_attempts (key, created_at
 -- Indexes for the common lookups.
 CREATE INDEX IF NOT EXISTS fridges_city_name ON fridges (city, name);
 CREATE INDEX IF NOT EXISTS fridges_status ON fridges (status);
-DROP INDEX IF EXISTS reviews_fridge;
+DROP INDEX IF EXISTS reviews_fridge;  -- replaced by reviews_fridge_recent
 CREATE INDEX IF NOT EXISTS reviews_fridge_recent ON reviews (fridge_id, status, created_at);
 CREATE INDEX IF NOT EXISTS reviews_visitor ON reviews (visitor_hash, created_at);
 CREATE INDEX IF NOT EXISTS submissions_visitor ON submissions (visitor_hash, created_at);
@@ -208,7 +208,6 @@ def init_db():
     if conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0:
         # Default admin so a fresh install can log in. The password is public
         # (it's in the README): change it with `flask --app app create-admin administrator`.
-        from werkzeug.security import generate_password_hash
         conn.execute(
             "INSERT INTO users (username, password_hash, is_admin) VALUES (?, ?, 1)",
             (DEFAULT_ADMIN_USERNAME, generate_password_hash(DEFAULT_ADMIN_PASSWORD)),

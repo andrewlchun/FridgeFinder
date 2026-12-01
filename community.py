@@ -36,17 +36,19 @@ def render_fridge_detail(fridge_id, review_values=None, status=200):
 _RATE_LIMITED_TABLES = {"reviews", "submissions"}
 
 
-def _count_recent(db, table, visitor, extra_sql="", extra_params=()):
-    """Posts by this visitor in the last day. `table` and `extra_sql` are fixed
-    strings from this module; values go in as parameters."""
+def _count_recent(db, table, visitor, fridge_id=None):
+    """Posts by this visitor in the last day (optionally on one fridge).
+    `table` must be one of _RATE_LIMITED_TABLES; values go in as parameters."""
     if table not in _RATE_LIMITED_TABLES:
         raise ValueError(table)
     identifiers(table)
-    return db.execute(
-        f"SELECT COUNT(*) FROM {table} WHERE visitor_hash = ?"
-        f" AND created_at >= datetime('now', '-1 day'){extra_sql}",
-        (visitor, *extra_params),
-    ).fetchone()[0]
+    sql = (f"SELECT COUNT(*) FROM {table} WHERE visitor_hash = ?"  # noqa: S608 (fixed table name)
+           " AND created_at >= datetime('now', '-1 day')")
+    params = [visitor]
+    if fridge_id is not None:
+        sql += " AND fridge_id = ?"
+        params.append(fridge_id)
+    return db.execute(sql, params).fetchone()[0]
 
 
 # ---- Suggest a fridge -------------------------------------------------------
@@ -123,8 +125,7 @@ def add_review(fridge_id):
         abort(404)
     visitor = moderation.visitor_hash()
     if not errors:
-        if _count_recent(db, "reviews", visitor, " AND fridge_id = ?", (fridge_id,)) \
-                >= moderation.MAX_REVIEWS_PER_FRIDGE_PER_DAY:
+        if _count_recent(db, "reviews", visitor, fridge_id) >= moderation.MAX_REVIEWS_PER_FRIDGE_PER_DAY:
             errors.append("You've already reviewed this fridge today. Please come back tomorrow "
                           "to add more.")
         elif _count_recent(db, "reviews", visitor) >= moderation.MAX_REVIEWS_PER_DAY:

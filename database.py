@@ -1,0 +1,59 @@
+import os
+import sqlite3
+
+DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fridgefinder.db")
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS fridges (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    name          TEXT NOT NULL,
+    address       TEXT NOT NULL,
+    neighborhood  TEXT,
+    city          TEXT NOT NULL,
+    hours         TEXT,
+    contact       TEXT,
+    notes         TEXT,
+    status        TEXT NOT NULL DEFAULT 'active',  -- active, paused, closed
+    last_verified TEXT,                              -- YYYY-MM-DD
+    source        TEXT
+);
+"""
+
+# Placeholder rows so the pages have something to show.
+# These are NOT real fridges -- replace them with verified listings.
+SAMPLE_FRIDGES = [
+    ("Sample Fridge A", "123 Example St", "Jamaica Plain", "Boston",
+     "24/7", None, "Placeholder entry for testing.", "active", None, "Sample data"),
+    ("Sample Fridge B", "45 Placeholder Ave", "Dorchester", "Boston",
+     "8am-8pm", None, "Placeholder entry for testing.", "active", None, "Sample data"),
+    ("Sample Fridge C", "9 Test Rd", "Central Square", "Cambridge",
+     "24/7", None, "Placeholder entry for testing.", "active", None, "Sample data"),
+    ("Sample Fridge D", "77 Demo St", "Union Square", "Somerville",
+     None, None, "Placeholder entry for testing.", "paused", None, "Sample data"),
+]
+
+
+def get_db():
+    """Open a connection whose rows can be read like dicts (row['name'])."""
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def init_db():
+    """Create the fridges table, and add sample rows if it is empty."""
+    conn = get_db()
+    conn.executescript(SCHEMA)
+    if conn.execute("SELECT COUNT(*) FROM fridges").fetchone()[0] == 0:
+        conn.executemany(
+            "INSERT INTO fridges (name, address, neighborhood, city, hours, contact,"
+            " notes, status, last_verified, source) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            SAMPLE_FRIDGES,
+        )
+    conn.commit()
+    conn.close()
+
+
+if __name__ == "__main__":
+    init_db()
+    print(f"Database ready at {DB_PATH}")

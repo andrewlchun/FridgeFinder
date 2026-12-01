@@ -38,7 +38,7 @@ def read_fridge_form(form, public=False):
     if public:
         fields.append("submitter_note")
     values = {f: moderation.clean(form.get(f, "")) for f in fields}
-    for field, choices in CHOICE_FIELDS.items():
+    for field in CHOICE_FIELDS:
         if public and field not in PUBLIC_FIELDS:
             continue
         values[field] = form.get(field, "unknown" if field != "status" else "active")
@@ -57,9 +57,10 @@ def read_fridge_form(form, public=False):
             errors.append(f"Choose a valid {field.replace('_', ' ')}.")
     if values.get("last_verified"):
         try:
-            date.fromisoformat(values["last_verified"])
+            # Store one format (YYYY-MM-DD), even if typed as e.g. 20261201.
+            values["last_verified"] = date.fromisoformat(values["last_verified"]).isoformat()
         except ValueError:
-            errors.append("Last verified must be a date.")
+            errors.append("Last verified must be a date (YYYY-MM-DD).")
 
     lat, lng = values["latitude"], values["longitude"]
     if bool(lat) != bool(lng):
@@ -97,7 +98,7 @@ def _insert_fridge(db, values):
 
 
 def _blank_if_none(row):
-    return {k: ("" if row[k] is None else row[k]) for k in row.keys()}
+    return {k: ("" if row[k] is None else row[k]) for k in row.keys()}  # noqa: SIM118 (sqlite3.Row)
 
 
 @bp.app_context_processor
@@ -266,7 +267,8 @@ def reviews():
 @admin_required
 def restore_review(review_id):
     db = get_db()
-    db.execute("UPDATE reviews SET status = 'visible' WHERE id = ?", (review_id,))
+    if db.execute("UPDATE reviews SET status = 'visible' WHERE id = ?", (review_id,)).rowcount == 0:
+        abort(404)
     db.execute("DELETE FROM review_reports WHERE review_id = ?", (review_id,))
     db.commit()
     flash("Review restored.")
@@ -277,7 +279,8 @@ def restore_review(review_id):
 @admin_required
 def delete_review(review_id):
     db = get_db()
-    db.execute("DELETE FROM reviews WHERE id = ?", (review_id,))
+    if db.execute("DELETE FROM reviews WHERE id = ?", (review_id,)).rowcount == 0:
+        abort(404)
     db.commit()
     flash("Review deleted.")
     return redirect(_local_next())

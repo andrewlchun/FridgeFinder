@@ -30,7 +30,7 @@ MAX_SUGGESTIONS_PER_DAY = 3   # per visitor
 
 # Invisible characters people use to slip words past filters (zero-width
 # spaces/joiners, soft hyphen, word joiner, BOM, bidi controls).
-_INVISIBLE_RE = re.compile("[­᠎​-‏‪-‮⁠-⁤﻿]")
+_INVISIBLE_RE = re.compile(r"[\u00ad\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]")
 # Control characters other than tab/newline.
 _CONTROL_RE = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
 
@@ -108,8 +108,8 @@ def _variants(word):
 
 def contains_profanity(text):
     raw, tokens = [], []
-    for t in _TOKEN_RE.findall(_for_checks(text).lower()):
-        t = t.rstrip("!") or t  # trailing "!" is punctuation ("shit!!"), not a lookalike letter
+    for found in _TOKEN_RE.findall(_for_checks(text).lower()):
+        t = found.rstrip("!") or found  # trailing "!" is punctuation ("shit!!"), not a lookalike letter
         canon = _canonical(t)
         if canon:
             raw.append(t.strip("'.-_"))

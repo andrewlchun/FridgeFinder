@@ -87,3 +87,37 @@ footer { text-align: center; padding: 24px; color: #7a8a80; font-size: 0.9rem; }
   header { padding: 16px; }
   nav a { margin-left: 0; margin-right: 16px; }
 }
+
+/* Home page */
+.hero { text-align: center; padding: 60px 0 40px; }
+.hero h1 { font-size: 2.8rem; line-height: 1.2; margin-bottom: 12px; }
+.hero > p { font-size: 1.15rem; color: #4a5a50; max-width: 620px; margin: 0 auto 28px; }
+.search { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; max-width: 680px; margin: 0 auto; }
+.search input, .search select {
+  padding: 14px 18px;
+  font-size: 1rem;
+  border: 2px solid #cfe3d6;
+  border-radius: 10px;
+  background: white;
+}
+.search input { flex: 1; min-width: 220px; }
+.search input:focus, .search select:focus { outline: none; border-color: #2e7d4f; }
+.hero .count { margin-top: 16px; }
+
+.steps { display: flex; justify-content: center; flex-wrap: wrap; gap: 24px; padding: 20px 0 40px; }
+.step {
+  background: white;
+  width: 260px;
+  padding: 28px;
+  border-radius: 14px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.06);
+  text-align: center;
+}
+.step .emoji { font-size: 2.2rem; }
+.step h3 { margin: 10px 0 6px; }
+.step p { color: #4a5a50; }
+
+@media (max-width: 600px) {
+  .hero { padding-top: 32px; }
+  .hero h1 { font-size: 2rem; }
+}

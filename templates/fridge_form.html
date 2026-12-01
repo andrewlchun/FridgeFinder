@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block title %}{{ "Edit " ~ fridge['name'] if editing else "Add a fridge" }} · FridgeFinder{% endblock %}
+
+{% block content %}
+<section class="page narrow">
+  {% if editing %}
+    <a href="{{ url_for('fridge_detail', fridge_id=fridge['id']) }}" class="back">← Back to fridge</a>
+    <h1>Edit {{ fridge['name'] }}</h1>
+  {% else %}
+    <a href="{{ url_for('fridge_list') }}" class="back">← All fridges</a>
+    <h1>Add a fridge</h1>
+  {% endif %}
+
+  <form class="form" method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+    <fieldset>
+      <legend>Basics</legend>
+      <label>Name *
+        <input type="text" name="name" value="{{ fridge['name'] }}" maxlength="200" required
+               placeholder="e.g. Jamaica Plain Community Fridge">
+      </label>
+      <label>Description
+        <textarea name="notes" rows="4" maxlength="2000"
+                  placeholder="What's usually stocked, how to find it, accessibility, anything people should know">{{ fridge['notes'] }}</textarea>
+      </label>
+      <label>Status
+        <select name="status">
+          {% for s in statuses %}
+            <option value="{{ s }}" {% if fridge['status'] == s %}selected{% endif %}>{{ s|capitalize }}</option>
+          {% endfor %}
+        </select>
+      </label>
+    </fieldset>
+
+    <fieldset>
+      <legend>Location</legend>
+      <label>Street address *
+        <input type="text" name="address" value="{{ fridge['address'] }}" maxlength="200" required
+               placeholder="e.g. 123 Centre St">
+      </label>
+      <div class="row">
+        <label>Neighborhood
+          <input type="text" name="neighborhood" value="{{ fridge['neighborhood'] }}" maxlength="200">
+        </label>
+        <label>City *
+          <input type="text" name="city" value="{{ fridge['city'] }}" maxlength="200" required>
+        </label>
+      </div>
+      <div class="row">
+        <label>Latitude
+          <input type="text" name="latitude" value="{{ fridge['latitude'] }}" inputmode="decimal" placeholder="e.g. 42.3097">
+        </label>
+        <label>Longitude
+          <input type="text" name="longitude" value="{{ fridge['longitude'] }}" inputmode="decimal" placeholder="e.g. -71.1151">
+        </label>
+      </div>
+      <p class="hint">Optional. Coordinates put the pin in the exact spot for directions.
+        In Google Maps, right-click the location and click the numbers to copy them.</p>
+    </fieldset>
+
+    <fieldset>
+      <legend>Details</legend>
+      <label>Hours
+        <input type="text" name="hours" value="{{ fridge['hours'] }}" maxlength="200" placeholder="e.g. 24/7, or 8am–8pm">
+      </label>
+      <label>Contact
+        <input type="text" name="contact" value="{{ fridge['contact'] }}" maxlength="200"
+               placeholder="Organizer, Instagram, or email">
+      </label>
+      <div class="row">
+        <label>Last verified
+          <input type="date" name="last_verified" value="{{ fridge['last_verified'] }}">
+        </label>
+        <label>Source
+          <input type="text" name="source" value="{{ fridge['source'] }}" maxlength="200"
+                 placeholder="e.g. Visited in person">
+        </label>
+      </div>
+    </fieldset>
+
+    <button type="submit">{{ "Save changes" if editing else "Add fridge" }}</button>
+  </form>
+</section>
+{% endblock %}

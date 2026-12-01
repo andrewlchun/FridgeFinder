@@ -13,15 +13,28 @@
       <a href="{{ url_for('home') }}">Home</a>
       <a href="{{ url_for('fridge_list') }}">Find a Fridge</a>
       <a href="{{ url_for('about') }}">About</a>
+      {% if g.user %}
+        <a href="{{ url_for('admin.new_fridge') }}">+ Add fridge</a>
+        <form class="inline" method="post" action="{{ url_for('auth.logout') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="link">Log out</button>
+        </form>
+      {% endif %}
     </nav>
   </header>
 
   <main>
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% for category, message in messages %}
+        <div class="flash {{ category }}" role="status">{{ message }}</div>
+      {% endfor %}
+    {% endwith %}
     {% block content %}{% endblock %}
   </main>
 
   <footer>
     Made by the FridgeFinder team · Take what you need, give what you can
+    {% if not g.user %} · <a href="{{ url_for('auth.login') }}">Admin login</a>{% endif %}
   </footer>
 </body>
 </html>

@@ -10,17 +10,34 @@
     <p><strong>Address:</strong> {{ fridge['address'] }},
       {% if fridge['neighborhood'] %}{{ fridge['neighborhood'] }}, {% endif %}{{ fridge['city'] }}, MA</p>
     {% if fridge['hours'] %}<p><strong>Hours:</strong> {{ fridge['hours'] }}</p>{% endif %}
+    {% if fridge['notes'] %}<p class="description">{{ fridge['notes'] }}</p>{% endif %}
     {% if fridge['contact'] %}<p><strong>Contact:</strong> {{ fridge['contact'] }}</p>{% endif %}
-    {% if fridge['notes'] %}<p><strong>Notes:</strong> {{ fridge['notes'] }}</p>{% endif %}
-    <p><strong>Status:</strong> {{ fridge['status'] }}</p>
+    <p><strong>Status:</strong> {{ fridge['status']|capitalize }}</p>
     {% if fridge['last_verified'] %}
       <p class="muted">Last verified {{ fridge['last_verified'] }}{% if fridge['source'] %} · Source: {{ fridge['source'] }}{% endif %}</p>
     {% endif %}
 
+    {% if fridge['latitude'] is not none and fridge['longitude'] is not none %}
+      {% set map_query = fridge['latitude'] ~ ',' ~ fridge['longitude'] %}
+    {% else %}
+      {% set map_query = fridge['address'] ~ ', ' ~ fridge['city'] ~ ', MA' %}
+    {% endif %}
     <a class="button" target="_blank" rel="noopener"
-       href="https://www.google.com/maps/search/?api=1&query={{ (fridge['address'] ~ ', ' ~ fridge['city'] ~ ', MA') | urlencode }}">
+       href="https://www.google.com/maps/search/?api=1&query={{ map_query | urlencode }}">
       Get directions
     </a>
   </div>
+
+  {% if g.user %}
+    <div class="admin-actions">
+      <a class="button secondary" href="{{ url_for('admin.edit_fridge', fridge_id=fridge['id']) }}">Edit</a>
+      <form class="inline" method="post" action="{{ url_for('admin.delete_fridge', fridge_id=fridge['id']) }}"
+            data-name="{{ fridge['name'] }}"
+            onsubmit="return confirm('Delete ' + this.dataset.name + '? This cannot be undone.');">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="danger">Delete</button>
+      </form>
+    </div>
+  {% endif %}
 </section>
 {% endblock %}

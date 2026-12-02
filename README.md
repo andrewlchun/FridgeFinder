@@ -11,7 +11,17 @@ python app.py
 ```
 
 Then open http://localhost:5000. The database (`fridgefinder.db`) is created
-on first run with a few placeholder fridges.
+on first run and filled from the fridge and food-program directory in
+`data/directory.csv` (37 entries). `data/fridge_directory_original.csv` is the
+spreadsheet as received; `directory.csv` has the same rows with each address
+split into street, neighborhood, and city. The directory is loaded once per
+database, so later edits and deletions by admins are kept.
+
+Entries with no ID or other requirements in the sheet are marked "No ID
+needed"; entries requiring ID are marked "ID required"; other requirements
+(residency, registration, income) are shown on the listing. Community fridges
+are marked free; other costs, hours, map pins, and details are blank until an
+admin fills them in.
 
 ## Map
 

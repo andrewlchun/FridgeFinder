@@ -137,10 +137,12 @@ NEW_FRIDGE_COLUMNS = {
 # The fridge and food-program directory loaded into new databases (see
 # load_directory). data/fridge_directory_original.csv is the spreadsheet as
 # received; data/directory.csv is the same rows with the address split into
-# street, neighborhood, and city.
+# street, neighborhood, and city, plus map coordinates looked up from
+# OpenStreetMap (Nominatim). "0 Garden St." only matched the street, so its
+# pin is approximate.
 DIRECTORY_CSV = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "directory.csv")
 DIRECTORY_SOURCE = "Fridge Finder Directory spreadsheet"
-DIRECTORY_VERSION = "directory-2026-12"
+DIRECTORY_VERSION = "directory-2026-12-coordinates"
 
 
 DEFAULT_ADMIN_USERNAME = "administrator"
@@ -250,6 +252,8 @@ def _directory_row(row):
         "source": DIRECTORY_SOURCE,
         "cost": "free" if is_fridge else "unknown",   # community fridges are free by definition
         "id_requirement": id_requirement,
+        "latitude": float(row["latitude"]) if row.get("latitude") else None,
+        "longitude": float(row["longitude"]) if row.get("longitude") else None,
     }
 
 
@@ -263,13 +267,18 @@ def load_directory(conn):
         return
     conn.execute("DELETE FROM fridges WHERE source = 'Sample data'")  # old placeholders (and their reviews)
     columns = ["name", "address", "neighborhood", "city", "contact", "notes", "status", "source",
-               "cost", "id_requirement"]
+               "cost", "id_requirement", "latitude", "longitude"]
     with open(DIRECTORY_CSV, encoding="utf-8", newline="") as f:
         for row in csv.DictReader(f):
             fridge = _directory_row(row)
             exists = conn.execute("SELECT 1 FROM fridges WHERE name = ? AND address = ?",
                                   (fridge["name"], fridge["address"])).fetchone()
-            if not exists:
+            if exists:
+                # Loaded before coordinates were added: fill in the pin if it has none.
+                conn.execute("UPDATE fridges SET latitude = ?, longitude = ? WHERE name = ? AND address = ?"
+                             " AND latitude IS NULL",
+                             (fridge["latitude"], fridge["longitude"], fridge["name"], fridge["address"]))
+            else:
                 conn.execute(f"INSERT INTO fridges ({', '.join(columns)}) VALUES ({', '.join('?' for _ in columns)})",
                              [fridge[c] for c in columns])
     conn.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('directory', ?)", (DIRECTORY_VERSION,))

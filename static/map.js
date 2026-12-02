@@ -31,11 +31,13 @@
     box.appendChild(el("div", null, fridge.address));
     var place = [fridge.neighborhood, fridge.city].filter(Boolean).join(", ");
     if (place) box.appendChild(el("div", "muted", place));
-    if (fridge.hours) box.appendChild(el("div", null, "Hours: " + fridge.hours));
+    var labels = (document.getElementById("fridge-map-labels") || {}).dataset || {};
+    if (fridge.status === "active" && fridge.open === true) box.appendChild(el("div", "map-popup-open", labels.open || "Open now"));
+    else if (fridge.status === "active" && fridge.open === false) box.appendChild(el("div", "map-popup-closed", labels.closed || "Closed now"));
     var access = [fridge.cost, fridge.id_label].filter(Boolean).join(" · ");
     if (access) box.appendChild(el("div", "map-popup-access", access));
     if (fridge.status !== "active") box.appendChild(el("span", "badge", fridge.status));
-    var directions = el("a", "map-popup-directions", "Get directions →");
+    var directions = el("a", "map-popup-directions", labels.directions || "Get directions →");
     directions.href = "https://www.google.com/maps/search/?api=1&query=" +
       encodeURIComponent(fridge.lat + "," + fridge.lng);
     directions.target = "_blank";
@@ -84,18 +86,20 @@
       locate.hidden = false;
       locate.addEventListener("click", function () {
         locate.disabled = true;
-        locate.textContent = "Finding you…";
+        var idle = locate.textContent;
+        locate.textContent = locate.dataset.finding || "Finding you…";
         navigator.geolocation.getCurrentPosition(function (pos) {
           var here = [pos.coords.latitude, pos.coords.longitude];
           if (youAreHere) youAreHere.setLatLng(here);
           else youAreHere = L.circleMarker(here, { radius: 8, color: "#ffffff", weight: 3, fillColor: "#1a73e8", fillOpacity: 1 })
-            .bindTooltip("You are here").addTo(map);
+            .bindTooltip(el("span", null, locate.dataset.here || "You are here")).addTo(map);
           map.setView(here, 14);
-          locate.textContent = "Near me";
+          locate.textContent = idle;
           locate.disabled = false;
         }, function () {
-          locate.textContent = "Location unavailable";
+          locate.textContent = locate.dataset.unavailable || "Location unavailable";
           locate.disabled = false;
+          setTimeout(function () { locate.textContent = idle; }, 4000);
         }, { timeout: 10000 });
       });
     }

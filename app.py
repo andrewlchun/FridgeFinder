@@ -8,7 +8,10 @@ from werkzeug.routing import IntegerConverter
 import admin
 import auth
 import community
+import hours
+import i18n
 import options
+from i18n import gettext as _
 from database import close_db, get_db, init_db
 
 
@@ -65,6 +68,7 @@ if int(_proxies):
     app.wsgi_app = ProxyFix(app.wsgi_app, x_for=int(_proxies), x_proto=int(_proxies),
                             x_host=int(_proxies))
 
+app.register_blueprint(i18n.bp)  # first, so the language is set before anything renders
 app.register_blueprint(auth.bp)
 app.register_blueprint(admin.bp)
 app.register_blueprint(community.bp)
@@ -106,7 +110,7 @@ def security_headers(response):
 
 @app.context_processor
 def inject_options():
-    return {"opt": options}
+    return {"opt": options, "hours_days": hours.DAYS, "day_names": hours.DAY_NAMES}
 
 
 # ---- Pages -------------------------------------------------------------------
@@ -141,6 +145,11 @@ def fridge_list():
         cost = ""
     no_id = request.args.get("no_id") == "1"
     no_immigration = request.args.get("no_immigration") == "1"
+    open_now = request.args.get("open_now") == "1"
+    wheelchair = request.args.get("wheelchair") == "1"
+    has = request.args.get("has", "")
+    if has not in options.OFFERING_LABELS:
+        has = ""
 
     # Only fixed SQL fragments are added here; every user value is a ? parameter.
     sql = "SELECT * FROM fridges WHERE 1=1"
@@ -160,10 +169,21 @@ def fridge_list():
         params += list(options.NO_ID_REQUIRED)
     if no_immigration:
         sql += " AND immigration_check = 'no'"
+    if wheelchair:
+        sql += " AND wheelchair = 'yes'"
+    if has:
+        sql += " AND instr(',' || offerings || ',', ?) > 0"
+        params.append(f",{has},")
     sql += " ORDER BY city, name"
 
     db = get_db()
     fridges = db.execute(sql, params).fetchall()
+    # Open right now (None = hours unknown); computed once per fridge.
+    at = hours.now()
+    open_status = {f["id"]: (hours.is_open(hours.load(f["hours_json"]), at) if f["status"] == "active" else False)
+                   for f in fridges}
+    if open_now:
+        fridges = [f for f in fridges if open_status[f["id"]]]
     # Build fridge links from one template URL instead of url_for() per fridge.
     detail_url = url_for("fridge_detail", fridge_id=0)[:-1]
     map_fridges = [
@@ -175,6 +195,7 @@ def fridge_list():
             "id_label": options.ID_LABELS.get(f["id_requirement"])
                         if f["id_requirement"] != "unknown" else None,
             "lat": f["latitude"], "lng": f["longitude"],
+            "open": open_status[f["id"]],
             "url": f"{detail_url}{f['id']}",
         }
         for f in fridges
@@ -182,8 +203,10 @@ def fridge_list():
     ]
     return render_template("fridges.html", fridges=fridges, cities=_cities(db),
                            selected_city=city, search=search, selected_cost=cost,
-                           no_id=no_id, no_immigration=no_immigration,
-                           filtered=bool(city or search or cost or no_id or no_immigration),
+                           no_id=no_id, no_immigration=no_immigration, open_now=open_now,
+                           wheelchair=wheelchair, has=has, open_status=open_status,
+                           filtered=bool(city or search or cost or no_id or no_immigration
+                                         or open_now or wheelchair or has),
                            map_fridges=map_fridges,
                            unmapped=len(fridges) - len(map_fridges))
 
@@ -203,7 +226,8 @@ def api_fridges():
     """All active fridges as JSON (public data only)."""
     rows = get_db().execute(
         "SELECT id, name, address, neighborhood, city, hours, contact, notes, status,"
-        " last_verified, latitude, longitude, cost, id_requirement, immigration_check"
+        " last_verified, latitude, longitude, cost, id_requirement, immigration_check,"
+        " hours_json, wheelchair, lit_at_night, setting, offerings"
         " FROM fridges WHERE status = 'active' ORDER BY id"
     ).fetchall()
     return jsonify([dict(row) for row in rows])
@@ -215,43 +239,48 @@ def _error_page(status, title, message):
     return render_template("404.html", title=title, message=message), status
 
 
+_DEFAULT_400 = "The browser (or proxy) sent a request that this server could not understand."
+
+
 @app.errorhandler(400)
 def bad_request(error):
-    return _error_page(400, "Something went wrong",
-                       getattr(error, "description", None) or "That request didn't look right.")
+    description = getattr(error, "description", None)
+    return _error_page(400, _("Something went wrong"),
+                       description if description and description != _DEFAULT_400
+                       else _("That request didn't look right."))
 
 
 @app.errorhandler(403)
 def forbidden(error):
-    return _error_page(403, "Not allowed", "You don't have permission to do that.")
+    return _error_page(403, _("Not allowed"), _("You don't have permission to do that."))
 
 
 @app.errorhandler(404)
 def not_found(error):
-    return _error_page(404, "Page not found",
-                       "We couldn't find that page. It may have moved, like some fridges do.")
+    return _error_page(404, _("Page not found"),
+                       _("We couldn't find that page. It may have moved, like some fridges do."))
 
 
 @app.errorhandler(405)
 def method_not_allowed(error):
-    return _error_page(405, "Not allowed", "That page can't be used that way.")
+    return _error_page(405, _("Not allowed"), _("That page can't be used that way."))
 
 
 @app.errorhandler(413)
 def too_large(error):
-    return _error_page(413, "Too much text", "That was more than we can accept. Please shorten it.")
+    return _error_page(413, _("Too much text"), _("That was more than we can accept. Please shorten it."))
 
 
 @app.errorhandler(429)
 def too_many(error):
-    return _error_page(429, "Slow down", getattr(error, "description", None)
-                       or "Too many attempts. Please wait a few minutes and try again.")
+    return _error_page(429, _("Slow down"), getattr(error, "description", None)
+                       or _("Too many attempts. Please wait a few minutes and try again."))
 
 
 @app.errorhandler(500)
 def server_error(error):
-    return _error_page(500, "Something went wrong",
-                       "Sorry, that didn't work. Please try again in a moment.")
+    return _error_page(500, _("Something went wrong"),
+                       _("Sorry, that didn't work. Please try again in a moment."))
 
 
 if __name__ == "__main__":

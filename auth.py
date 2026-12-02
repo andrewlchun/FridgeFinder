@@ -12,6 +12,7 @@ from flask import (Blueprint, abort, current_app, flash, g, redirect, render_tem
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from database import DEFAULT_ADMIN_PASSWORD, get_db
+from i18n import gettext as _
 
 bp = Blueprint("auth", __name__, cli_group=None)
 
@@ -65,7 +66,7 @@ def check_csrf():
         sent = request.form.get("csrf_token", "").encode("utf-8", "replace")
         expected = session.get("csrf_token", "").encode()
         if not expected or not hmac.compare_digest(sent, expected):
-            abort(400, "This form expired or was invalid. Go back, reload the page, and try again.")
+            abort(400, _("This form expired or was invalid. Go back, reload the page, and try again."))
 
 
 @bp.app_context_processor

@@ -21,10 +21,14 @@ import unicodedata
 import better_profanity
 from flask import current_app, request
 
+from i18n import gettext as _
+
 REPORT_THRESHOLD = 3          # distinct reports that hide a review
 MAX_REVIEWS_PER_DAY = 5       # per visitor, across all fridges
 MAX_REVIEWS_PER_FRIDGE_PER_DAY = 1
 MAX_SUGGESTIONS_PER_DAY = 3   # per visitor
+MAX_PROBLEMS_PER_DAY = 5      # "Report a problem", per visitor
+MAX_PROBLEMS_PER_FRIDGE_PER_DAY = 1
 
 # ---- Cleaning ----------------------------------------------------------------
 
@@ -170,31 +174,31 @@ _WORD_RE = re.compile(r"\w+")
 def screen_text(text, *, field="Your review", min_len=0, max_len=1000,
                 allow_contact=False, allow_links=False):
     """Return a message explaining why `text` can't be posted, or None if it's fine.
+    `field` names the form field in the visitor's language (e.g. _("Your review")).
     Pass text through clean() first; that's what gets stored."""
     if len(text) < min_len:
-        return f"{field} is too short. Please add a little more detail."
+        return _("{field} is too short. Please add a little more detail.", field=field)
     if len(text) > max_len:
-        return f"{field} is too long (limit {max_len} characters)."
+        return _("{field} is too long (limit {limit} characters).", field=field, limit=max_len)
     if not text:
         return None
     checked = _for_checks(text)
     if contains_profanity(checked):
-        return f"{field} contains language that isn't allowed. Please keep it respectful."
+        return _("{field} contains language that isn't allowed. Please keep it respectful.", field=field)
     if not allow_contact and (EMAIL_RE.search(checked) or PHONE_RE.search(checked)):
-        return (f"For everyone's privacy, {field.lower()} can't include phone numbers "
-                "or email addresses.")
+        return _("{field} can't include phone numbers or email addresses, for everyone's privacy.", field=field)
     if not allow_links and URL_RE.search(checked):
-        return f"{field} can't include links or web addresses."
+        return _("{field} can't include links or web addresses.", field=field)
     letters = [c for c in checked if c.isalpha()]
     if len(letters) >= 20 and sum(c.isupper() for c in letters) / len(letters) > 0.7:
-        return f"{field} is mostly capital letters. Please write it in normal case."
+        return _("{field} is mostly capital letters. Please write it in normal case.", field=field)
     if REPEATED_CHAR_RE.search(checked):
-        return f"{field} looks like spam (repeated characters)."
+        return _("{field} looks like spam (repeated characters).", field=field)
     words = _WORD_RE.findall(checked.lower())
     if len(words) >= 6 and len(set(words)) / len(words) < 0.3:
-        return f"{field} looks like spam (the same words repeated)."
+        return _("{field} looks like spam (the same words repeated).", field=field)
     if len(checked) >= 20 and len(letters) / len(checked) < 0.5:
-        return f"{field} doesn't look like a written message."
+        return _("{field} doesn't look like a written message.", field=field)
     return None
 
 

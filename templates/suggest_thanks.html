@@ -1,11 +1,10 @@
 {% extends "base.html" %}
-{% block title %}Thanks for your suggestion · FridgeFinder{% endblock %}
+{% block title %}{{ _("Thanks for your suggestion") }} · FridgeFinder{% endblock %}
 
 {% block content %}
 <section class="page center">
-  <h1>Thank you!</h1>
-  <p>Your suggestion was sent. An administrator will check the details, and once it's
-    approved it will appear on the map.</p>
-  <p><a class="button" href="{{ url_for('fridge_list') }}">Back to all fridges</a></p>
+  <h1>{{ _("Thank you!") }}</h1>
+  <p>{{ _("Your suggestion was sent. An administrator will check the details, and once it's approved it will appear on the map.") }}</p>
+  <p><a class="button" href="{{ url_for('fridge_list') }}">{{ _("Back to all fridges") }}</a></p>
 </section>
 {% endblock %}

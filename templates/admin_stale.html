@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Listings to re-check · FridgeFinder{% endblock %}
+
+{% block content %}
+<section class="page">
+  <h1>Listings to re-check</h1>
+  <p class="muted">Fridges that have never been verified, or not in the last {{ stale_days }} days
+    (closed fridges aren't listed). Check each one, edit anything that changed, then mark it verified.
+    Visitors see a note on these listings that details may be out of date.</p>
+
+  {% if fridges %}
+    <div class="queue">
+      {% for f in fridges %}
+        {% set ago = days_since(f['last_verified']) %}
+        <div class="card queue-item">
+          <div>
+            <h2><a href="{{ url_for('fridge_detail', fridge_id=f['id']) }}">{{ f['name'] }}</a></h2>
+            <p>{{ f['address'] }}, {% if f['neighborhood'] %}{{ f['neighborhood'] }}, {% endif %}{{ f['city'] }}</p>
+            <p class="muted">{% if ago is none %}Never verified{% else %}Last verified {{ ago }} days ago ({{ f['last_verified'] }}){% endif %}
+              {% if f['source'] %} · Source: {{ f['source'] }}{% endif %}</p>
+          </div>
+          <div class="queue-actions">
+            <a class="button secondary" href="{{ url_for('admin.edit_fridge', fridge_id=f['id']) }}">Edit</a>
+            <form class="inline" method="post" action="{{ url_for('admin.verify_fridge', fridge_id=f['id']) }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit">Verified today</button>
+            </form>
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <p class="empty">Every listing has been verified in the last {{ stale_days }} days.</p>
+  {% endif %}
+</section>
+{% endblock %}

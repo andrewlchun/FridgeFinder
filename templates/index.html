@@ -1,41 +1,40 @@
 {% extends "base.html" %}
-{% block title %}FridgeFinder · Free food near you{% endblock %}
+{% block title %}FridgeFinder · {{ _("Free food near you") }}{% endblock %}
 
 {% block content %}
 <section class="hero">
-  <h1>Find free food near you</h1>
-  <p>Community fridges are stocked by neighbors and open to anyone who needs a meal.
-     No sign-up, no questions asked.</p>
+  <h1>{{ _("Find free food near you") }}</h1>
+  <p>{{ _("Community fridges are stocked by neighbors and open to anyone who needs a meal. No sign-up, no questions asked.") }}</p>
 
   <form class="search" action="{{ url_for('fridge_list') }}" method="get">
-    <input type="text" name="q" placeholder="Search a street or neighborhood" aria-label="Search a street or neighborhood">
-    <select name="city" aria-label="City">
-      <option value="">All cities</option>
+    <input type="text" name="q" placeholder="{{ _('Search a street or neighborhood') }}" aria-label="{{ _('Search a street or neighborhood') }}">
+    <select name="city" aria-label="{{ _('City') }}">
+      <option value="">{{ _("All cities") }}</option>
       {% for city in cities %}
         <option value="{{ city }}">{{ city }}</option>
       {% endfor %}
     </select>
-    <button type="submit">Find a fridge</button>
+    <button type="submit">{{ _("Find a fridge") }}</button>
   </form>
 
-  <p class="muted count">{{ count }} open fridge{% if count != 1 %}s{% endif %} listed</p>
+  <p class="muted count">{{ ngettext("{count} open fridge listed", "{count} open fridges listed", count) }}</p>
 </section>
 
 <section class="steps">
   <div class="step">
-    <div class="emoji">📍</div>
-    <h2>1. Find one close by</h2>
-    <p>Search by street, neighborhood, or city to see the nearest fridges.</p>
+    <div class="emoji" aria-hidden="true">📍</div>
+    <h2>{{ _("1. Find one close by") }}</h2>
+    <p>{{ _("Search by street, neighborhood, or city to see the nearest fridges.") }}</p>
   </div>
   <div class="step">
-    <div class="emoji">🧊</div>
-    <h2>2. Take what you need</h2>
-    <p>Fridges are free for everyone. Check the hours and get directions.</p>
+    <div class="emoji" aria-hidden="true">🧊</div>
+    <h2>{{ _("2. Take what you need") }}</h2>
+    <p>{{ _("Fridges are free for everyone. Check the hours and get directions.") }}</p>
   </div>
   <div class="step">
-    <div class="emoji">🤝</div>
-    <h2>3. Give what you can</h2>
-    <p>Have extra food? Drop it off to help someone in your neighborhood.</p>
+    <div class="emoji" aria-hidden="true">🤝</div>
+    <h2>{{ _("3. Give what you can") }}</h2>
+    <p>{{ _("Have extra food? Drop it off to help someone in your neighborhood.") }}</p>
   </div>
 </section>
 {% endblock %}

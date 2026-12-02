@@ -66,6 +66,18 @@ CREATE TABLE IF NOT EXISTS review_reports (
     PRIMARY KEY (review_id, visitor_hash)
 );
 
+-- "Report a problem" submissions from visitors, for admins to act on.
+CREATE TABLE IF NOT EXISTS problem_reports (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    fridge_id    INTEGER NOT NULL REFERENCES fridges(id) ON DELETE CASCADE,
+    reason       TEXT NOT NULL,       -- see options.PROBLEM_REASONS
+    details      TEXT,
+    visitor_hash TEXT,
+    created_at   TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS problem_reports_fridge ON problem_reports (fridge_id);
+CREATE INDEX IF NOT EXISTS problem_reports_visitor ON problem_reports (visitor_hash, created_at);
+
 -- Failed logins, for throttling password guessing (see auth.py).
 CREATE TABLE IF NOT EXISTS login_attempts (
     key        TEXT NOT NULL,   -- hashed visitor, or hashed visitor + username
@@ -91,11 +103,20 @@ CREATE TABLE IF NOT EXISTS users (
 """
 
 # Columns added after the first version; added to older databases on startup.
+# Details added for hours, accessibility, and what's stocked (fridges and suggestions).
+DETAIL_COLUMNS = {
+    "hours_json": "TEXT",                                   # see hours.py; NULL = unknown
+    "wheelchair": "TEXT NOT NULL DEFAULT 'unknown'",        # yes / no / unknown
+    "lit_at_night": "TEXT NOT NULL DEFAULT 'unknown'",      # yes / no / unknown
+    "setting": "TEXT NOT NULL DEFAULT 'unknown'",           # indoor / outdoor / unknown
+    "offerings": "TEXT NOT NULL DEFAULT ''",                # e.g. "produce,halal"
+}
 NEW_SUBMISSION_COLUMNS = {
     # So "Save edits for later" in the admin queue keeps these too.
     "status": "TEXT",
     "source": "TEXT",
     "last_verified": "TEXT",
+    **DETAIL_COLUMNS,
 }
 NEW_FRIDGE_COLUMNS = {
     "latitude": "REAL",
@@ -103,6 +124,7 @@ NEW_FRIDGE_COLUMNS = {
     "cost": "TEXT NOT NULL DEFAULT 'unknown'",
     "id_requirement": "TEXT NOT NULL DEFAULT 'unknown'",
     "immigration_check": "TEXT NOT NULL DEFAULT 'unknown'",
+    **DETAIL_COLUMNS,
 }
 
 # Placeholder rows so the pages have something to show.
@@ -121,6 +143,16 @@ SAMPLE_FRIDGES = [
      None, None, "Placeholder entry for testing.", "paused", None, "Sample data",
      42.3796, -71.0935, "low_cost", "id_required", "yes"),
 ]
+
+
+SAMPLE_DETAILS = {
+    "Sample Fridge A": ('{"always": true}', "yes", "yes", "outdoor", "produce,bread,canned,vegetarian"),
+    "Sample Fridge B": ('{"days": {"mon": ["08:00", "20:00"], "tue": ["08:00", "20:00"], "wed": ["08:00", "20:00"],'
+                        ' "thu": ["08:00", "20:00"], "fri": ["08:00", "20:00"], "sat": ["10:00", "16:00"], "sun": null}}',
+                        "yes", "unknown", "indoor", "dairy,prepared,halal,baby"),
+    "Sample Fridge C": ('{"always": true}', "no", "yes", "outdoor", "produce,hygiene"),
+    "Sample Fridge D": (None, "unknown", "no", "outdoor", "canned,pet"),
+}
 
 
 DEFAULT_ADMIN_USERNAME = "administrator"
@@ -182,6 +214,7 @@ def init_db():
     conn.execute("PRAGMA journal_mode = WAL")
     _add_missing_columns_before_indexes(conn)
     conn.executescript(SCHEMA)
+    _add_missing_columns(conn, "fridges", NEW_FRIDGE_COLUMNS)  # fresh databases too
     _add_missing_columns(conn, "submissions", NEW_SUBMISSION_COLUMNS)
     if conn.execute("SELECT COUNT(*) FROM fridges").fetchone()[0] == 0:
         conn.executemany(
@@ -205,6 +238,12 @@ def init_db():
                 " AND id_requirement = 'unknown' AND immigration_check = 'unknown'",
                 (sample[12], sample[13], sample[14], sample[0]),
             )
+    # Placeholder fridges get example hours and details (only if never set).
+    for name, extra in SAMPLE_DETAILS.items():
+        conn.execute(
+            "UPDATE fridges SET hours_json = ?, wheelchair = ?, lit_at_night = ?, setting = ?,"
+            " offerings = ? WHERE name = ? AND source = 'Sample data' AND hours_json IS NULL"
+            " AND offerings = ''", (*extra, name))
     if conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0:
         # Default admin so a fresh install can log in. The password is public
         # (it's in the README): change it with `flask --app app create-admin administrator`.

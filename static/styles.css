@@ -245,3 +245,72 @@ select, input, textarea { max-width: 100%; }
 .filters select, .search select { max-width: 220px; text-overflow: ellipsis; }
 .filter-row > * { min-width: 0; }
 main h1, main h2, .card, .detail, .review, .callout, .flash, .map-popup, .queue-item { overflow-wrap: anywhere; }
+
+/* ---- Hours, details, freshness, problem reports ---- */
+.visually-hidden { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.open-badge { display: inline-block; padding: 4px 12px; border-radius: 20px; font-weight: 600; margin: -8px 0 16px; }
+.open-badge.open { background: #dff0e5; color: #1f4d32; }
+.open-badge.closed { background: #eceeed; color: #3d4741; }
+.stale-note { background: #fff8ec; border: 1px solid #f0dcb8; color: #6b4a0e; border-radius: 10px; padding: 10px 14px; margin-bottom: 16px; }
+.week-hours { border-collapse: collapse; margin: 4px 0 12px; }
+.week-hours caption { text-align: left; font-weight: 700; padding-bottom: 4px; }
+.week-hours th, .week-hours td { text-align: left; padding: 3px 18px 3px 0; font-weight: 400; }
+.week-hours tr.today th, .week-hours tr.today td { font-weight: 700; color: #1f4d32; }
+.small-heading { font-size: 1rem; margin: 8px 0 4px; }
+.offerings { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; margin-bottom: 12px; }
+.offerings li { padding: 2px 10px; border-radius: 20px; background: #dff0e5; color: #1f4d32; font-size: 0.9rem; }
+
+.hours-table { border-collapse: collapse; width: 100%; }
+.hours-table th, .hours-table td { padding: 4px 6px 4px 0; text-align: left; font-weight: 500; }
+.hours-table thead th { font-size: 0.85rem; color: #5f6b63; font-weight: 600; }
+.hours-table input[type=time] { padding: 6px 8px; width: 100%; min-width: 0; }
+.hours-table input[type=checkbox] { width: 18px; height: 18px; accent-color: #2e7d4f; }
+.radio-row, .radios, .checks { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.radios { flex-direction: column; gap: 2px; }
+.checks .group-label { width: 100%; font-weight: 500; }
+.form label.check { flex-direction: row; align-items: center; gap: 8px; flex: none; font-weight: 400; }
+.form label.check input { width: 18px; height: 18px; padding: 0; accent-color: #2e7d4f; }
+
+.problem-report { margin-top: 20px; background: white; border-radius: 14px; padding: 14px 20px; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.06); }
+.problem-report summary { cursor: pointer; font-weight: 600; color: #2e7d4f; }
+.problem-report .form { margin-top: 12px; }
+.problem-report fieldset { box-shadow: none; padding: 0; }
+
+.results-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+.results-bar .results { margin: 0; }
+.small-button { padding: 6px 14px; font-size: 0.95rem; }
+.tag.open { background: #2e7d4f; color: white; }
+.tag.closed-now { background: #eceeed; color: #3d4741; }
+.distance { font-size: 0.9rem; font-weight: 600; color: #1f4d32; margin-top: 4px; }
+.map-popup-open { color: #1f4d32; font-weight: 600; }
+.map-popup-closed { color: #3d4741; font-weight: 600; }
+
+.queue-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.problem-group { margin-bottom: 14px; }
+.problem-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 0; }
+.problem-head h2 { font-size: 1.17rem; margin: 0; }
+.problem-list { list-style: none; margin-top: 10px; }
+.problem-list li { border-top: 1px solid #e3ebe5; padding: 8px 0; }
+.problem-list button.link { margin-left: 0; }
+
+/* Language switcher */
+header { flex-wrap: wrap; }
+nav.languages { width: 100%; display: flex; flex-wrap: wrap; gap: 4px 14px; justify-content: flex-end; font-size: 0.9rem; }
+nav.languages a { margin: 0; color: #2e7d4f; }
+nav.languages span[aria-current] { font-weight: 700; color: #1f2d24; }
+@media (max-width: 600px) { nav.languages { justify-content: flex-start; } }
+
+/* Hours table on narrow screens: fixed column widths so it never overflows. */
+.hours-table { table-layout: fixed; }
+.hours-table th:first-child { width: 26%; }
+.hours-table th:last-child { width: 16%; }
+.hours-table thead th { overflow-wrap: anywhere; vertical-align: bottom; }
+@media (max-width: 600px) {
+  .hours-table { font-size: 0.85rem; }
+  .hours-table input[type=time] { padding: 6px 2px; font-size: 0.85rem; }
+  .form fieldset { padding: 16px 12px; }
+}
+/* Fieldsets default to min-width: min-content, so a long option in a dropdown
+   (common in some translations) widened the whole form past the screen. */
+fieldset { min-width: 0; }
+.form select { width: 100%; }

@@ -1,3 +1,4 @@
+import csv
 import os
 import re
 import sqlite3
@@ -78,6 +79,12 @@ CREATE TABLE IF NOT EXISTS problem_reports (
 CREATE INDEX IF NOT EXISTS problem_reports_fridge ON problem_reports (fridge_id);
 CREATE INDEX IF NOT EXISTS problem_reports_visitor ON problem_reports (visitor_hash, created_at);
 
+-- Small settings, e.g. which version of the directory has been loaded.
+CREATE TABLE IF NOT EXISTS meta (
+    key   TEXT PRIMARY KEY,
+    value TEXT
+);
+
 -- Failed logins, for throttling password guessing (see auth.py).
 CREATE TABLE IF NOT EXISTS login_attempts (
     key        TEXT NOT NULL,   -- hashed visitor, or hashed visitor + username
@@ -127,32 +134,15 @@ NEW_FRIDGE_COLUMNS = {
     **DETAIL_COLUMNS,
 }
 
-# Placeholder rows so the pages have something to show.
-# These are NOT real fridges -- replace them with verified listings.
-SAMPLE_FRIDGES = [
-    ("Sample Fridge A", "123 Example St", "Jamaica Plain", "Boston",
-     "24/7", None, "Placeholder entry for testing.", "active", None, "Sample data",
-     42.3097, -71.1151, "free", "none", "no"),
-    ("Sample Fridge B", "45 Placeholder Ave", "Dorchester", "Boston",
-     "8am-8pm", None, "Placeholder entry for testing.", "active", None, "Sample data",
-     42.3016, -71.0676, "pay_what_you_can", "id_requested", "no"),
-    ("Sample Fridge C", "9 Test Rd", "Central Square", "Cambridge",
-     "24/7", None, "Placeholder entry for testing.", "active", None, "Sample data",
-     42.3655, -71.1038, "free", "none", "unknown"),
-    ("Sample Fridge D", "77 Demo St", "Union Square", "Somerville",
-     None, None, "Placeholder entry for testing.", "paused", None, "Sample data",
-     42.3796, -71.0935, "low_cost", "id_required", "yes"),
-]
-
-
-SAMPLE_DETAILS = {
-    "Sample Fridge A": ('{"always": true}', "yes", "yes", "outdoor", "produce,bread,canned,vegetarian"),
-    "Sample Fridge B": ('{"days": {"mon": ["08:00", "20:00"], "tue": ["08:00", "20:00"], "wed": ["08:00", "20:00"],'
-                        ' "thu": ["08:00", "20:00"], "fri": ["08:00", "20:00"], "sat": ["10:00", "16:00"], "sun": null}}',
-                        "yes", "unknown", "indoor", "dairy,prepared,halal,baby"),
-    "Sample Fridge C": ('{"always": true}', "no", "yes", "outdoor", "produce,hygiene"),
-    "Sample Fridge D": (None, "unknown", "no", "outdoor", "canned,pet"),
-}
+# The fridge and food-program directory loaded into new databases (see
+# load_directory). data/fridge_directory_original.csv is the spreadsheet as
+# received; data/directory.csv is the same rows with the address split into
+# street, neighborhood, and city, plus map coordinates looked up from
+# OpenStreetMap (Nominatim). "0 Garden St." only matched the street, so its
+# pin is approximate.
+DIRECTORY_CSV = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "directory.csv")
+DIRECTORY_SOURCE = "Fridge Finder Directory spreadsheet"
+DIRECTORY_VERSION = "directory-2026-12-coordinates"
 
 
 DEFAULT_ADMIN_USERNAME = "administrator"
@@ -208,7 +198,7 @@ def _add_missing_columns(conn, table, columns):
 
 
 def init_db():
-    """Create the tables (upgrading older ones), and add sample fridges if empty."""
+    """Create the tables (upgrading older ones) and load the directory once."""
     conn = _connect()
     # WAL lets pages be read while another request is writing.
     conn.execute("PRAGMA journal_mode = WAL")
@@ -216,34 +206,7 @@ def init_db():
     conn.executescript(SCHEMA)
     _add_missing_columns(conn, "fridges", NEW_FRIDGE_COLUMNS)  # fresh databases too
     _add_missing_columns(conn, "submissions", NEW_SUBMISSION_COLUMNS)
-    if conn.execute("SELECT COUNT(*) FROM fridges").fetchone()[0] == 0:
-        conn.executemany(
-            "INSERT INTO fridges (name, address, neighborhood, city, hours, contact,"
-            " notes, status, last_verified, source, latitude, longitude,"
-            " cost, id_requirement, immigration_check)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            SAMPLE_FRIDGES,
-        )
-    else:
-        # Databases made before sample fridges had coordinates: fill them in.
-        for sample in SAMPLE_FRIDGES:
-            conn.execute(
-                "UPDATE fridges SET latitude = ?, longitude = ? WHERE name = ?"
-                " AND source = 'Sample data' AND latitude IS NULL",
-                (sample[10], sample[11], sample[0]),
-            )
-            conn.execute(
-                "UPDATE fridges SET cost = ?, id_requirement = ?, immigration_check = ?"
-                " WHERE name = ? AND source = 'Sample data' AND cost = 'unknown'"
-                " AND id_requirement = 'unknown' AND immigration_check = 'unknown'",
-                (sample[12], sample[13], sample[14], sample[0]),
-            )
-    # Placeholder fridges get example hours and details (only if never set).
-    for name, extra in SAMPLE_DETAILS.items():
-        conn.execute(
-            "UPDATE fridges SET hours_json = ?, wheelchair = ?, lit_at_night = ?, setting = ?,"
-            " offerings = ? WHERE name = ? AND source = 'Sample data' AND hours_json IS NULL"
-            " AND offerings = ''", (*extra, name))
+    load_directory(conn)
     if conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0:
         # Default admin so a fresh install can log in. The password is public
         # (it's in the README): change it with `flask --app app create-admin administrator`.
@@ -266,3 +229,56 @@ def _add_missing_columns_before_indexes(conn):
 if __name__ == "__main__":
     init_db()
     print(f"Database ready at {DB_PATH}")
+
+
+def _directory_row(row):
+    """A directory spreadsheet row as fridge columns."""
+    requirements = row["requirements"].strip()
+    if not requirements:
+        id_requirement = "none"           # the sheet lists no ID or other requirements
+    elif re.search(r"\bID\b", requirements):
+        id_requirement = "id_required"
+    else:
+        id_requirement = "unknown"         # other requirements (residency, registration, ...)
+    is_fridge = bool(re.search(r"fridge|freedge", row["name"], re.I))
+    return {
+        "name": row["name"].strip(),
+        "address": row["address"].strip(),
+        "neighborhood": row["neighborhood"].strip() or None,
+        "city": row["city"].strip(),
+        "contact": row["contact"].strip() or None,
+        "notes": f"Requirements: {requirements}" if requirements else None,
+        "status": "active",
+        "source": DIRECTORY_SOURCE,
+        "cost": "free" if is_fridge else "unknown",   # community fridges are free by definition
+        "id_requirement": id_requirement,
+        "latitude": float(row["latitude"]) if row.get("latitude") else None,
+        "longitude": float(row["longitude"]) if row.get("longitude") else None,
+    }
+
+
+def load_directory(conn):
+    """Load data/directory.csv once per database: removes the old placeholder
+    fridges and adds every directory entry not already listed (same name and
+    address). Runs only once, so listings an admin later edits or deletes
+    stay that way."""
+    done = conn.execute("SELECT value FROM meta WHERE key = 'directory'").fetchone()
+    if done and done["value"] == DIRECTORY_VERSION:
+        return
+    conn.execute("DELETE FROM fridges WHERE source = 'Sample data'")  # old placeholders (and their reviews)
+    columns = ["name", "address", "neighborhood", "city", "contact", "notes", "status", "source",
+               "cost", "id_requirement", "latitude", "longitude"]
+    with open(DIRECTORY_CSV, encoding="utf-8", newline="") as f:
+        for row in csv.DictReader(f):
+            fridge = _directory_row(row)
+            exists = conn.execute("SELECT 1 FROM fridges WHERE name = ? AND address = ?",
+                                  (fridge["name"], fridge["address"])).fetchone()
+            if exists:
+                # Loaded before coordinates were added: fill in the pin if it has none.
+                conn.execute("UPDATE fridges SET latitude = ?, longitude = ? WHERE name = ? AND address = ?"
+                             " AND latitude IS NULL",
+                             (fridge["latitude"], fridge["longitude"], fridge["name"], fridge["address"]))
+            else:
+                conn.execute(f"INSERT INTO fridges ({', '.join(columns)}) VALUES ({', '.join('?' for _ in columns)})",
+                             [fridge[c] for c in columns])
+    conn.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('directory', ?)", (DIRECTORY_VERSION,))

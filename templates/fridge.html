@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% block title %}{{ fridge['name'] }} · FridgeFinder{% endblock %}
+
+{% block content %}
+<section class="page">
+  <a href="{{ url_for('fridge_list') }}">← All fridges</a>
+  <h1>{{ fridge['name'] }}</h1>
+  {% if open_now %}<p class="badge open">{{ "Open 24/7" if always_open else "Open now" }}</p>
+  {% elif open_now == false %}<p class="badge closed">Closed now</p>{% endif %}
+
+  <div class="detail">
+    <p><strong>Address:</strong> {{ fridge['address'] }},
+       {% if fridge['neighborhood'] %}{{ fridge['neighborhood'] }}, {% endif %}{{ fridge['city'] }}, MA</p>
+
+    {% if weekly %}
+      <table class="week">
+        {% for day, time in weekly %}<tr><th>{{ day }}</th><td>{{ time }}</td></tr>{% endfor %}
+      </table>
+    {% elif always_open %}<p><strong>Hours:</strong> Open 24 hours, every day</p>
+    {% else %}<p><strong>Hours:</strong> Not known</p>{% endif %}
+
+    <p><strong>Cost:</strong> {{ COSTS[fridge['cost']] }}</p>
+    <p><strong>ID:</strong> {{ ID_RULES[fridge['id_requirement']] }}</p>
+    <p><strong>Immigration status:</strong> {{ IMMIGRATION[fridge['immigration_check']] }}</p>
+    {% if fridge['notes'] %}<p>{{ fridge['notes'] }}</p>{% endif %}
+    {% if fridge['contact'] %}<p><strong>Contact:</strong> {{ fridge['contact'] }}</p>{% endif %}
+    <p class="muted">{% if fridge['last_verified'] %}Last verified {{ fridge['last_verified'] }}{% else %}Not verified yet{% endif %}</p>
+
+    {# Google Maps opens directions to the pin (or the address, if there's no pin). #}
+    {% if fridge['latitude'] is not none %}{% set where = fridge['latitude'] ~ ',' ~ fridge['longitude'] %}
+    {% else %}{% set where = fridge['address'] ~ ', ' ~ fridge['city'] ~ ', MA' %}{% endif %}
+    <a class="button" target="_blank" rel="noopener"
+       href="https://www.google.com/maps/search/?api=1&amp;query={{ where|urlencode }}">Get directions</a>
+  </div>
+
+  {% if logged_in %}
+    <div class="admin-actions">
+      <a class="button secondary" href="{{ url_for('edit_fridge', fridge_id=fridge['id']) }}">Edit</a>
+      <form class="inline" method="post" action="{{ url_for('delete_fridge', fridge_id=fridge['id']) }}"
+            onsubmit="return confirm('Delete this fridge and its reviews?');">
+        <button type="submit" class="danger">Delete</button>
+      </form>
+    </div>
+  {% endif %}
+
+  <h2>Reviews</h2>
+  {% for r in reviews %}
+    <div class="review">
+      <strong>{{ r['author_name'] or "Anonymous" }}</strong>
+      {% if r['rating'] %}<span class="stars">{{ "★" * r['rating'] }}{{ "☆" * (5 - r['rating']) }}</span>{% endif %}
+      <span class="muted">{{ r['created_at'][:10] }}</span>
+      <p>{{ r['body'] }}</p>
+      {% if logged_in %}
+        <form method="post" action="{{ url_for('delete_review', review_id=r['id']) }}">
+          <button type="submit" class="link danger-link">Delete review</button>
+        </form>
+      {% endif %}
+    </div>
+  {% else %}
+    <p class="muted">No reviews yet.</p>
+  {% endfor %}
+
+  <form class="form" method="post" action="{{ url_for('add_review', fridge_id=fridge['id']) }}">
+    <h3>Add a review</h3>
+    <label>What should people know?
+      <textarea name="body" rows="3" required placeholder="Was it stocked? Easy to find? Anything changed?"></textarea>
+    </label>
+    <div class="row">
+      <label>Your name (optional) <input type="text" name="author_name" maxlength="50"></label>
+      <label>Rating (optional)
+        <select name="rating">
+          <option value="">No rating</option>
+          {% for n in [5, 4, 3, 2, 1] %}<option value="{{ n }}">{{ "★" * n }}</option>{% endfor %}
+        </select>
+      </label>
+    </div>
+    <button type="submit">Post review</button>
+  </form>
+</section>
+{% endblock %}

@@ -1,22 +1,17 @@
 {% extends "base.html" %}
-{# mode: "new" / "edit" (admin), "suggest" (public), "review" (admin checking a suggestion) #}
-{% set public = mode == "suggest" %}
-{% set headings = {
-  "new": "Add a fridge",
-  "edit": "Edit " ~ fridge['name'],
-  "suggest": _("Suggest a fridge"),
-  "review": "Review suggestion: " ~ fridge['name'],
-} %}
-{% block title %}{{ headings[mode] }} · FridgeFinder{% endblock %}
-{% block head %}
-<link rel="stylesheet" href="{{ url_for('static', filename='vendor/leaflet/leaflet.css') }}">
-{% endblock %}
+{# One form for four jobs. `mode` says which:
+   "suggest" (a visitor), "add" and "edit" (admin), "review" (admin checking a suggestion). #}
+{% set titles = {"suggest": "Suggest a fridge", "add": "Add a fridge",
+                 "edit": "Edit " ~ (fridge['name'] or ''), "review": "Review suggestion"} %}
+{% block title %}{{ titles[mode] }} · FridgeFinder{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='vendor/leaflet/leaflet.css') }}">{% endblock %}
 
-{% macro choice(name, label, choices) %}
-  <label>{{ _(label) }}
+{# A small helper: a dropdown for one of the choice dictionaries in app.py. #}
+{% macro dropdown(name, label, choices) %}
+  <label>{{ label }}
     <select name="{{ name }}">
-      {% for value, text in choices %}
-        <option value="{{ value }}" {% if fridge[name] == value %}selected{% endif %}>{{ _(text) }}</option>
+      {% for value, text in choices.items() %}
+        <option value="{{ value }}" {% if fridge[name] == value %}selected{% endif %}>{{ text }}</option>
       {% endfor %}
     </select>
   </label>
@@ -24,171 +19,60 @@
 
 {% block content %}
 <section class="page narrow">
-  {% if mode == "edit" %}
-    <a href="{{ url_for('fridge_detail', fridge_id=fridge['id']) }}" class="back">← Back to fridge</a>
-  {% elif mode == "review" %}
-    <a href="{{ url_for('admin.submissions') }}" class="back">← Suggestion queue</a>
-  {% else %}
-    <a href="{{ url_for('fridge_list') }}" class="back">← {{ _("All fridges") }}</a>
+  <h1>{{ titles[mode] }}</h1>
+  {% if mode == "suggest" %}
+    <p class="muted">Know a fridge or food program that isn't listed? An administrator will check it before it appears.</p>
   {% endif %}
-  <h1>{{ headings[mode] }}</h1>
 
-  {% if public %}
-    <p class="lead">{{ _("Know a community fridge that isn't on FridgeFinder? Tell us about it. An administrator will check the details before it appears on the map.") }}</p>
-  {% elif mode == "review" %}
-    <div class="callout">
-      <p><strong>Suggested by a visitor</strong> on {{ fridge['created_at'][:10] }}.
-        Check and correct the details below, then approve to publish it, or deny to delete it.</p>
-      {% if fridge['submitter_note'] %}
-        <p class="submitter-note"><strong>Their note:</strong> {{ fridge['submitter_note'] }}</p>
-      {% endif %}
+  <form class="form" method="post">
+    <label>Name * <input type="text" name="name" value="{{ fridge['name'] or '' }}" required></label>
+    <label>Street address * <input type="text" name="address" value="{{ fridge['address'] or '' }}" required></label>
+    <div class="row">
+      <label>Neighborhood <input type="text" name="neighborhood" value="{{ fridge['neighborhood'] or '' }}"></label>
+      <label>City * <input type="text" name="city" value="{{ fridge['city'] or '' }}" required></label>
     </div>
-  {% endif %}
-
-  <form class="form" method="post" id="fridge-form">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    {% if public %}
-      <div class="hp" aria-hidden="true">
-        <label>Leave this empty <input type="text" name="website" tabindex="-1" autocomplete="off"></label>
-      </div>
-    {% endif %}
 
     <fieldset>
-      <legend>{{ _("Basics") }}</legend>
-      <label>{{ _("Name") }} *
-        <input type="text" name="name" value="{{ fridge['name'] }}" maxlength="200" required
-               placeholder="{{ _('e.g. Jamaica Plain Community Fridge') }}">
-      </label>
-      <label>{{ _("Description") }}
-        <textarea name="notes" rows="4" maxlength="2000"
-                  placeholder="{{ _("What's usually stocked, how to find it, accessibility, anything people should know") }}">{{ fridge['notes'] }}</textarea>
-      </label>
-      {% if not public %}{{ choice("status", "Status", opt.STATUSES) }}{% endif %}
+      <legend>Map location</legend>
+      <p class="muted">Click the map where it is. You can drag the pin to adjust it.</p>
+      <div id="picker" class="map small"></div>
+      <input type="hidden" name="latitude" value="{{ fridge['latitude'] or '' }}">
+      <input type="hidden" name="longitude" value="{{ fridge['longitude'] or '' }}">
     </fieldset>
 
     <fieldset>
-      <legend>{{ _("Cost and access") }}</legend>
-      {{ choice("cost", "Cost", opt.COSTS) }}
-      <div class="row">
-        {{ choice("id_requirement", "ID requirement", opt.ID_REQUIREMENTS) }}
-        {{ choice("immigration_check", "Immigration status", opt.IMMIGRATION_CHECKS) }}
-      </div>
-      <p class="hint">{{ _("Choose “Not sure” if you don't know. People rely on these to know where they can safely go.") }}</p>
-    </fieldset>
-
-    <fieldset>
-      <legend>{{ _("Location") }}</legend>
-      <label>{{ _("Street address") }} *
-        <input type="text" name="address" value="{{ fridge['address'] }}" maxlength="200" required
-               placeholder="{{ _('e.g. 123 Centre St') }}">
-      </label>
-      <div class="row">
-        <label>{{ _("Neighborhood") }}
-          <input type="text" name="neighborhood" value="{{ fridge['neighborhood'] }}" maxlength="200">
-        </label>
-        <label>{{ _("City") }} *
-          <input type="text" name="city" value="{{ fridge['city'] }}" maxlength="200" required>
-        </label>
-      </div>
-      <div class="row">
-        <label>{{ _("Latitude") }}
-          <input type="text" name="latitude" value="{{ fridge['latitude'] }}" inputmode="decimal" placeholder="42.3097">
-        </label>
-        <label>{{ _("Longitude") }}
-          <input type="text" name="longitude" value="{{ fridge['longitude'] }}" inputmode="decimal" placeholder="-71.1151">
-        </label>
-      </div>
-      <p class="hint">{{ _("Click the map to drop a pin where the fridge is (drag it to adjust), or type coordinates.") }}{% if not public %} Fridges need a pin to appear on the map.{% endif %}
-        <button type="button" id="clear-location" class="link small">{{ _("Remove pin") }}</button></p>
-      <div id="location-picker" class="map picker" role="region" aria-label="{{ _("Pick the fridge's location") }}"></div>
-    </fieldset>
-
-    <fieldset class="hours-fieldset">
-      <legend>{{ _("Hours") }}</legend>
-      <div class="radio-row" role="radiogroup" aria-label="{{ _('Hours') }}">
-        {% for value, text in [("always", "Open 24/7"), ("weekly", "Set hours for each day"), ("unknown", "Hours not known")] %}
-          <label class="check"><input type="radio" name="hours_mode" value="{{ value }}"
-            {% if (fridge['hours_mode'] or 'unknown') == value %}checked{% endif %}> {{ _(text) }}</label>
+      <legend>Hours</legend>
+      <label class="check"><input type="radio" name="hours_mode" value="always" {% if fridge['hours_mode'] == 'always' %}checked{% endif %}> Open 24/7</label>
+      <label class="check"><input type="radio" name="hours_mode" value="weekly" {% if fridge['hours_mode'] == 'weekly' %}checked{% endif %}> Hours for each day (leave a day blank if it's closed):</label>
+      <table class="hours">
+        {% for day in DAYS %}
+          <tr>
+            <th>{{ DAY_NAMES[day] }}</th>
+            <td><input type="time" name="{{ day }}_open" value="{{ fridge[day ~ '_open'] or '' }}" aria-label="{{ DAY_NAMES[day] }} opens"></td>
+            <td>to</td>
+            <td><input type="time" name="{{ day }}_close" value="{{ fridge[day ~ '_close'] or '' }}" aria-label="{{ DAY_NAMES[day] }} closes"></td>
+          </tr>
         {% endfor %}
-      </div>
-      <table class="hours-table" data-hours-table>
-        <thead><tr><th scope="col">{{ _("Day") }}</th><th scope="col">{{ _("Opens") }}</th><th scope="col">{{ _("Closes") }}</th><th scope="col">{{ _("Closed all day") }}</th></tr></thead>
-        <tbody>
-          {% for day in hours_days %}
-            <tr>
-              {% set dn = _(day_names[day]) %}
-              <th scope="row">{{ dn }}</th>
-              <td><input type="time" name="{{ day }}_open" value="{{ fridge[day ~ '_open'] }}" aria-label="{{ dn }}: {{ _('Opens') }}"></td>
-              <td><input type="time" name="{{ day }}_close" value="{{ fridge[day ~ '_close'] }}" aria-label="{{ dn }}: {{ _('Closes') }}"></td>
-              <td><input type="checkbox" name="{{ day }}_closed" value="1" {% if fridge[day ~ '_closed'] %}checked{% endif %} aria-label="{{ dn }}: {{ _('Closed all day') }}"></td>
-            </tr>
-          {% endfor %}
-        </tbody>
       </table>
-      <p class="hint">{{ _("A closing time earlier than the opening time means it stays open past midnight (e.g. 20:00 to 02:00). Days left blank count as closed.") }}</p>
-      <label>{{ _("Hours notes (optional)") }}
-        <input type="text" name="hours" value="{{ fridge['hours'] }}" maxlength="200" placeholder="{{ _('e.g. Closed on holidays') }}">
-      </label>
+      <label class="check"><input type="radio" name="hours_mode" value="unknown" {% if fridge['hours_mode'] not in ('always', 'weekly') %}checked{% endif %}> Hours not known</label>
     </fieldset>
 
-    <fieldset>
-      <legend>{{ _("Accessibility and what's there") }}</legend>
-      <div class="row">
-        {{ choice("wheelchair", "Wheelchair accessible", opt.YES_NO) }}
-        {{ choice("lit_at_night", "Well lit at night", opt.YES_NO) }}
-        {{ choice("setting", "Indoors or outdoors", opt.SETTINGS) }}
-      </div>
-      {% set chosen = opt.offering_codes(fridge['offerings']) %}
-      <div class="checks" role="group" aria-labelledby="offerings-label">
-        <span id="offerings-label" class="group-label">{{ _("Usually available") }}</span>
-        {% for value, text in opt.OFFERINGS %}
-          <label class="check"><input type="checkbox" name="offerings" value="{{ value }}" {% if value in chosen %}checked{% endif %}> {{ _(text) }}</label>
-        {% endfor %}
-      </div>
-    </fieldset>
+    {{ dropdown("cost", "Cost", COSTS) }}
+    {{ dropdown("id_requirement", "ID", ID_RULES) }}
+    {{ dropdown("immigration_check", "Immigration status", IMMIGRATION) }}
+    <label>Notes <textarea name="notes" rows="3">{{ fridge['notes'] or '' }}</textarea></label>
+    <label>Contact <input type="text" name="contact" value="{{ fridge['contact'] or '' }}"></label>
 
-    <fieldset>
-      <legend>{{ _("Details") }}</legend>
-      <label>{{ _("Contact") }}
-        <input type="text" name="contact" value="{{ fridge['contact'] }}" maxlength="200"
-               placeholder="{{ _("The fridge's organizer or Instagram, if it has one") }}">
-      </label>
-      {% if public %}
-        <label>{{ _("Note to the admins (optional, not shown publicly)") }}
-          <textarea name="submitter_note" rows="3" maxlength="1000"
-                    placeholder="{{ _('How you know about this fridge, or anything we should check') }}">{{ fridge['submitter_note'] }}</textarea>
-        </label>
-      {% else %}
-        <div class="row">
-          <label>Last verified
-            <input type="date" name="last_verified" value="{{ fridge['last_verified'] }}">
-          </label>
-          <label>Source
-            <input type="text" name="source" value="{{ fridge['source'] }}" maxlength="200"
-                   placeholder="e.g. Visited in person">
-          </label>
-        </div>
-      {% endif %}
-    </fieldset>
-
-    <div class="form-actions">
-      {% if mode == "review" %}
-        <button type="submit" name="action" value="approve">Approve and publish</button>
-        <button type="submit" name="action" value="save" class="secondary">Save edits for later</button>
-      {% elif mode == "edit" %}
-        <button type="submit">Save changes</button>
-      {% elif mode == "suggest" %}
-        <button type="submit">{{ _("Send suggestion") }}</button>
-      {% else %}
-        <button type="submit">Add fridge</button>
-      {% endif %}
-    </div>
+    {% if mode == "review" %}
+      <button type="submit">Approve and publish</button>
+    {% else %}
+      <button type="submit">{{ "Send suggestion" if mode == "suggest" else "Save" }}</button>
+    {% endif %}
   </form>
 
   {% if mode == "review" %}
-    <form method="post" action="{{ url_for('admin.deny_submission', submission_id=fridge['id']) }}"
-          class="deny-form" data-confirm="Deny this suggestion? It will be deleted.">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <form method="post" action="{{ url_for('deny_suggestion', suggestion_id=fridge['id']) }}"
+          onsubmit="return confirm('Delete this suggestion?');">
       <button type="submit" class="danger">Deny and delete</button>
     </form>
   {% endif %}

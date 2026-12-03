@@ -1,10 +1,9 @@
 {% extends "base.html" %}
-{% block title %}{{ title or _("Page not found") }} · FridgeFinder{% endblock %}
-
+{% block title %}Page not found · FridgeFinder{% endblock %}
 {% block content %}
 <section class="page center">
-  <h1>{{ title or _("Page not found") }}</h1>
-  <p>{{ message or _("We couldn't find that page. It may have moved, like some fridges do.") }}</p>
-  <a class="button" href="{{ url_for('fridge_list') }}">{{ _("See all fridges") }}</a>
+  <h1>Page not found</h1>
+  <p>We couldn't find that page.</p>
+  <a class="button" href="{{ url_for('fridge_list') }}">See all fridges</a>
 </section>
 {% endblock %}

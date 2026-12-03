@@ -1,20 +1,11 @@
 {% extends "base.html" %}
 {% block title %}Admin login · FridgeFinder{% endblock %}
-
 {% block content %}
 <section class="page narrow">
   <h1>Admin login</h1>
-  <p class="muted">For FridgeFinder administrators who add and update fridge listings.</p>
-
-  <form class="form" method="post" action="{{ url_for('auth.login') }}">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <input type="hidden" name="next" value="{{ next }}">
-    <label>Username
-      <input type="text" name="username" autocomplete="username" required autofocus>
-    </label>
-    <label>Password
-      <input type="password" name="password" autocomplete="current-password" required>
-    </label>
+  <form class="form" method="post">
+    <label>Username <input type="text" name="username" required autofocus></label>
+    <label>Password <input type="password" name="password" required></label>
     <button type="submit">Log in</button>
   </form>
 </section>

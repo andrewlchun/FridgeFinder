@@ -1,219 +1,169 @@
+"""FridgeFinder: helps people find free community fridges and food programs.
+
+Every page of the site is a function below, marked with @app.route(...).
+Flask calls the function when someone visits that address and sends back
+what it returns (usually an HTML page built from a file in templates/).
+
+Run it with:  python app.py   then open http://localhost:5000
+"""
+import functools
 import os
-import secrets
+import re
 
-from flask import Flask, g, jsonify, render_template, request, url_for
-from werkzeug.middleware.proxy_fix import ProxyFix
-from werkzeug.routing import IntegerConverter
+from flask import (Flask, abort, flash, redirect, render_template, request,
+                   session, url_for)
+from werkzeug.security import check_password_hash, generate_password_hash
 
-import admin
-import auth
-import community
 import hours
-import i18n
-import options
-from i18n import gettext as _
 from database import close_db, get_db, init_db
 
-
-class BoundedIntConverter(IntegerConverter):
-    """<int:...> in URLs, capped at SQLite's largest integer, so a huge number
-    in a URL is a 404 instead of a database error."""
-    def __init__(self, map, *args, **kwargs):
-        kwargs.setdefault("max", 2**63 - 1)
-        super().__init__(map, *args, **kwargs)
-
-
 app = Flask(__name__)
-app.url_map.converters["int"] = BoundedIntConverter  # before any routes are added
+# Flask signs the login cookie with this key so it can't be faked.
+# Set a long random SECRET_KEY environment variable when the site goes online.
+app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "dev-only-change-me")
+app.teardown_appcontext(close_db)   # close the database after every request
+init_db()                           # create tables (and load the directory) if needed
 
 
-def load_secret_key():
-    """Signs login sessions. Set SECRET_KEY in production; otherwise one is
-    generated once and kept in instance/secret_key (not committed to git)."""
-    if os.environ.get("SECRET_KEY"):
-        return os.environ["SECRET_KEY"]
-    os.makedirs(app.instance_path, exist_ok=True)
-    path = os.path.join(app.instance_path, "secret_key")
-    if not os.path.exists(path):
-        # Create with owner-only permissions from the start.
-        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        with os.fdopen(fd, "w") as f:
-            f.write(secrets.token_hex(32))
-    with open(path) as f:
-        return f.read().strip()
+# ---- Choices for the dropdowns ------------------------------------------------
+# The first part is what's stored in the database, the second is what people see.
 
+COSTS = {"free": "Free", "pay_what_you_can": "Pay what you can",
+         "low_cost": "Low cost", "unknown": "Not sure"}
+ID_RULES = {"none": "No ID needed", "id_required": "ID required", "unknown": "Not sure"}
+IMMIGRATION = {"no": "No immigration status questions",
+               "yes": "Asks about immigration status", "unknown": "Not sure"}
 
-HTTPS = os.environ.get("COOKIE_SECURE") == "1"
-
-app.config.update(
-    SECRET_KEY=load_secret_key(),
-    SESSION_COOKIE_HTTPONLY=True,
-    SESSION_COOKIE_SAMESITE="Lax",
-    # Send the login cookie only over HTTPS once deployed (set COOKIE_SECURE=1).
-    SESSION_COOKIE_SECURE=HTTPS,
-    # Reject request bodies over 64 KB (the largest form is a few KB).
-    MAX_CONTENT_LENGTH=64 * 1024,
-    MAX_FORM_MEMORY_SIZE=64 * 1024,
-)
-
-# Behind a reverse proxy (nginx, a load balancer, a hosting platform), every
-# request appears to come from the proxy, so all visitors would share one set of
-# rate limits and login lockouts. TRUSTED_PROXIES=1 (the number of proxies in
-# front of the app) makes it use the visitor's address from X-Forwarded-For.
-# Only set it when there really is a proxy: otherwise visitors could fake the header.
-_proxies = os.environ.get("TRUSTED_PROXIES", "0")
-if not _proxies.isdigit():
-    raise RuntimeError("TRUSTED_PROXIES must be a whole number (the number of proxies).")
-if int(_proxies):
-    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=int(_proxies), x_proto=int(_proxies),
-                            x_host=int(_proxies))
-
-app.register_blueprint(i18n.bp)  # first, so the language is set before anything renders
-app.register_blueprint(auth.bp)
-app.register_blueprint(admin.bp)
-app.register_blueprint(community.bp)
-app.teardown_appcontext(close_db)
-
-init_db()  # make sure the tables exist when the app starts
-
-
-# ---- Security headers --------------------------------------------------------
-
-CONTENT_SECURITY_POLICY = "; ".join([
-    "default-src 'self'",
-    "script-src 'self'",                       # no inline or third-party scripts
-    "style-src 'self'",
-    "img-src 'self' data: https://tile.openstreetmap.org",
-    "connect-src 'self'",
-    "font-src 'self'",
-    "object-src 'none'",
-    "base-uri 'self'",
-    "form-action 'self'",
-    "frame-ancestors 'none'",                  # can't be shown inside another site
-])
-
-
-@app.after_request
-def security_headers(response):
-    response.headers.setdefault("Content-Security-Policy", CONTENT_SECURITY_POLICY)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    response.headers["X-Frame-Options"] = "DENY"
-    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
-    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(self)"
-    response.headers["Cross-Origin-Opener-Policy"] = "same-origin"
-    if HTTPS:
-        response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
-    if getattr(g, "user", None):
-        response.headers["Cache-Control"] = "no-store"  # admin pages never cached
-    return response
+# Words that block a review. Kept short on purpose: the admin deletes anything
+# else that's inappropriate.
+BANNED_WORDS = {"fuck", "fucking", "shit", "bitch", "asshole", "bastard", "cunt", "dick", "slut", "whore"}
 
 
 @app.context_processor
-def inject_options():
-    return {"opt": options, "hours_days": hours.DAYS, "day_names": hours.DAY_NAMES}
+def template_helpers():
+    """Make these available inside every template."""
+    return {"COSTS": COSTS, "ID_RULES": ID_RULES, "IMMIGRATION": IMMIGRATION,
+            "DAYS": hours.DAYS, "DAY_NAMES": hours.DAY_NAMES,
+            "logged_in": "user_id" in session}
 
 
-# ---- Pages -------------------------------------------------------------------
-
-MAX_SEARCH_LENGTH = 100
-
-
-def _like_pattern(text):
-    """`text` as a LIKE pattern matching it anywhere, with %, _ and \\ in
-    the text matched literally instead of as wildcards."""
-    escaped = text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-    return f"%{escaped}%"
-
-
-def _cities(db):
-    return [row["city"] for row in db.execute("SELECT DISTINCT city FROM fridges ORDER BY city")]
-
+# ---- Visitor pages --------------------------------------------------------------
 
 @app.route("/")
 def home():
     db = get_db()
-    count = db.execute("SELECT COUNT(*) FROM fridges WHERE status = 'active'").fetchone()[0]
-    return render_template("index.html", count=count, cities=_cities(db))
+    cities = [row["city"] for row in db.execute("SELECT DISTINCT city FROM fridges ORDER BY city")]
+    count = db.execute("SELECT COUNT(*) FROM fridges").fetchone()[0]
+    return render_template("index.html", cities=cities, count=count)
 
 
 @app.route("/fridges")
 def fridge_list():
-    city = request.args.get("city", "")[:MAX_SEARCH_LENGTH]
-    search = request.args.get("q", "").strip()[:MAX_SEARCH_LENGTH]
+    """The list and map, with search and filters from the address bar
+    (e.g. /fridges?city=Cambridge&no_id=1)."""
+    search = request.args.get("q", "").strip()
+    city = request.args.get("city", "")
     cost = request.args.get("cost", "")
-    if cost not in options.COST_LABELS:
-        cost = ""
+    open_now = request.args.get("open_now") == "1"
     no_id = request.args.get("no_id") == "1"
     no_immigration = request.args.get("no_immigration") == "1"
-    open_now = request.args.get("open_now") == "1"
-    wheelchair = request.args.get("wheelchair") == "1"
-    has = request.args.get("has", "")
-    if has not in options.OFFERING_LABELS:
-        has = ""
 
-    # Only fixed SQL fragments are added here; every user value is a ? parameter.
-    sql = "SELECT * FROM fridges WHERE 1=1"
+    # Build the query one filter at a time. Only fixed SQL text is added here;
+    # whatever the visitor typed goes into `params` and reaches the database
+    # through the ? placeholders. That's the SQL injection protection.
+    sql = "SELECT * FROM fridges WHERE 1=1"   # 1=1 is always true, so each filter can start with AND
     params = []
+    if search:
+        sql += " AND (name LIKE ? OR address LIKE ? OR neighborhood LIKE ?)"
+        params += [f"%{search}%"] * 3
     if city:
         sql += " AND city = ?"
         params.append(city)
-    if search:
-        sql += (" AND (name LIKE ? ESCAPE '\\' OR address LIKE ? ESCAPE '\\'"
-                " OR neighborhood LIKE ? ESCAPE '\\' OR city LIKE ? ESCAPE '\\')")
-        params += [_like_pattern(search)] * 4
     if cost:
         sql += " AND cost = ?"
         params.append(cost)
     if no_id:
-        sql += f" AND id_requirement IN ({', '.join('?' for _ in options.NO_ID_REQUIRED)})"
-        params += list(options.NO_ID_REQUIRED)
+        sql += " AND id_requirement = 'none'"
     if no_immigration:
         sql += " AND immigration_check = 'no'"
-    if wheelchair:
-        sql += " AND wheelchair = 'yes'"
-    if has:
-        sql += " AND instr(',' || offerings || ',', ?) > 0"
-        params.append(f",{has},")
     sql += " ORDER BY city, name"
 
     db = get_db()
     fridges = db.execute(sql, params).fetchall()
-    # Open right now (None = hours unknown); computed once per fridge.
-    at = hours.now()
-    open_status = {f["id"]: (hours.is_open(hours.load(f["hours_json"]), at) if f["status"] == "active" else False)
-                   for f in fridges}
+    # "Open now" depends on the current time, so it's checked in Python.
+    open_status = {f["id"]: hours.is_open(f["hours_json"]) for f in fridges}
     if open_now:
         fridges = [f for f in fridges if open_status[f["id"]]]
-    # Build fridge links from one template URL instead of url_for() per fridge.
-    detail_url = url_for("fridge_detail", fridge_id=0)[:-1]
-    map_fridges = [
-        {
-            "id": f["id"], "name": f["name"], "address": f["address"],
-            "neighborhood": f["neighborhood"], "city": f["city"],
-            "hours": f["hours"], "status": f["status"],
-            "cost": options.COST_LABELS.get(f["cost"]) if f["cost"] != "unknown" else None,
-            "id_label": options.ID_LABELS.get(f["id_requirement"])
-                        if f["id_requirement"] != "unknown" else None,
-            "lat": f["latitude"], "lng": f["longitude"],
-            "open": open_status[f["id"]],
-            "url": f"{detail_url}{f['id']}",
-        }
-        for f in fridges
-        if f["latitude"] is not None and f["longitude"] is not None
-    ]
-    return render_template("fridges.html", fridges=fridges, cities=_cities(db),
-                           selected_city=city, search=search, selected_cost=cost,
-                           no_id=no_id, no_immigration=no_immigration, open_now=open_now,
-                           wheelchair=wheelchair, has=has, open_status=open_status,
-                           filtered=bool(city or search or cost or no_id or no_immigration
-                                         or open_now or wheelchair or has),
-                           map_fridges=map_fridges,
-                           unmapped=len(fridges) - len(map_fridges))
+
+    # The map's pins, as a list the JavaScript in static/map.js can read.
+    pins = [{"name": f["name"], "address": f["address"], "lat": f["latitude"], "lng": f["longitude"],
+             "url": url_for("fridge_page", fridge_id=f["id"])}
+            for f in fridges if f["latitude"] is not None]
+
+    cities = [row["city"] for row in db.execute("SELECT DISTINCT city FROM fridges ORDER BY city")]
+    return render_template("fridges.html", fridges=fridges, pins=pins, open_status=open_status,
+                           cities=cities, search=search, city=city, cost=cost,
+                           open_now=open_now, no_id=no_id, no_immigration=no_immigration)
 
 
 @app.route("/fridges/<int:fridge_id>")
-def fridge_detail(fridge_id):
-    return community.render_fridge_detail(fridge_id)
+def fridge_page(fridge_id):
+    db = get_db()
+    fridge = db.execute("SELECT * FROM fridges WHERE id = ?", (fridge_id,)).fetchone()
+    if fridge is None:
+        abort(404)
+    reviews = db.execute("SELECT * FROM reviews WHERE fridge_id = ? ORDER BY id DESC",
+                         (fridge_id,)).fetchall()
+    return render_template("fridge.html", fridge=fridge, reviews=reviews,
+                           open_now=hours.is_open(fridge["hours_json"]),
+                           always_open=(hours.load(fridge["hours_json"]) or {}).get("always"),
+                           weekly=hours.weekly(fridge["hours_json"]))
+
+
+@app.route("/fridges/<int:fridge_id>/reviews", methods=["POST"])
+def add_review(fridge_id):
+    body = request.form.get("body", "").strip()
+    author = request.form.get("author_name", "").strip()
+    rating = request.form.get("rating", "")
+
+    words = set(re.findall(r"[a-z]+", (body + " " + author).lower()))
+    if len(body) < 10:
+        flash("Please write at least a sentence.", "error")
+    elif len(body) > 1000:
+        flash("Please keep reviews under 1,000 characters.", "error")
+    elif words & BANNED_WORDS:   # & = the words found in both sets
+        flash("Please keep reviews respectful.", "error")
+    elif rating not in ("", "1", "2", "3", "4", "5"):
+        flash("Choose a rating from 1 to 5.", "error")
+    else:
+        db = get_db()
+        db.execute("INSERT INTO reviews (fridge_id, author_name, rating, body) VALUES (?, ?, ?, ?)",
+                   (fridge_id, author or None, int(rating) if rating else None, body))
+        db.commit()
+        flash("Thanks! Your review is posted.")
+    return redirect(url_for("fridge_page", fridge_id=fridge_id))
+
+
+@app.route("/suggest", methods=["GET", "POST"])
+def suggest():
+    """Visitors suggest a fridge. It's saved to the suggestions table and only
+    appears on the site once the admin approves it."""
+    if request.method == "POST":
+        values, errors = read_fridge_form(request.form)
+        if not errors:
+            db = get_db()
+            db.execute(
+                "INSERT INTO suggestions (name, address, neighborhood, city, hours_json, cost,"
+                " id_requirement, immigration_check, notes, contact, latitude, longitude)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                [values[c] for c in FRIDGE_FIELDS])
+            db.commit()
+            flash("Thank you! An administrator will check your suggestion before it appears on the site.")
+            return redirect(url_for("fridge_list"))
+        for error in errors:
+            flash(error, "error")
+        return render_template("fridge_form.html", fridge=values, mode="suggest")
+    return render_template("fridge_form.html", fridge=EMPTY_FRIDGE, mode="suggest")
 
 
 @app.route("/about")
@@ -221,69 +171,239 @@ def about():
     return render_template("about.html")
 
 
-@app.route("/api/fridges")
-def api_fridges():
-    """All active fridges as JSON (public data only)."""
-    rows = get_db().execute(
-        "SELECT id, name, address, neighborhood, city, hours, contact, notes, status,"
-        " last_verified, latitude, longitude, cost, id_requirement, immigration_check,"
-        " hours_json, wheelchair, lit_at_night, setting, offerings"
-        " FROM fridges WHERE status = 'active' ORDER BY id"
-    ).fetchall()
-    return jsonify([dict(row) for row in rows])
-
-
-# ---- Error pages (never show internal details) -------------------------------
-
-def _error_page(status, title, message):
-    return render_template("404.html", title=title, message=message), status
-
-
-_DEFAULT_400 = "The browser (or proxy) sent a request that this server could not understand."
-
-
-@app.errorhandler(400)
-def bad_request(error):
-    description = getattr(error, "description", None)
-    return _error_page(400, _("Something went wrong"),
-                       description if description and description != _DEFAULT_400
-                       else _("That request didn't look right."))
-
-
-@app.errorhandler(403)
-def forbidden(error):
-    return _error_page(403, _("Not allowed"), _("You don't have permission to do that."))
-
-
 @app.errorhandler(404)
 def not_found(error):
-    return _error_page(404, _("Page not found"),
-                       _("We couldn't find that page. It may have moved, like some fridges do."))
+    return render_template("404.html"), 404
 
 
-@app.errorhandler(405)
-def method_not_allowed(error):
-    return _error_page(405, _("Not allowed"), _("That page can't be used that way."))
+# ---- The fridge form (used by "suggest", "add", "edit" and "review suggestion") ----
+
+FRIDGE_FIELDS = ["name", "address", "neighborhood", "city", "hours_json", "cost",
+                 "id_requirement", "immigration_check", "notes", "contact", "latitude", "longitude"]
+EMPTY_FRIDGE = {"cost": "unknown", "id_requirement": "unknown", "immigration_check": "unknown",
+                "hours_mode": "unknown"}
 
 
-@app.errorhandler(413)
-def too_large(error):
-    return _error_page(413, _("Too much text"), _("That was more than we can accept. Please shorten it."))
+def read_fridge_form(form):
+    """Read and check the fridge form. Returns (values, errors); values are
+    ready to save (blank text becomes None, coordinates become numbers)."""
+    values = {name: form.get(name, "").strip() or None
+              for name in ["name", "address", "neighborhood", "city", "notes", "contact"]}
+    values["cost"] = form.get("cost") if form.get("cost") in COSTS else "unknown"
+    values["id_requirement"] = form.get("id_requirement") if form.get("id_requirement") in ID_RULES else "unknown"
+    values["immigration_check"] = form.get("immigration_check") if form.get("immigration_check") in IMMIGRATION else "unknown"
+    values["hours_json"], errors = hours.from_form(form)
+
+    for field in ["name", "address", "city"]:
+        if not values[field]:
+            errors.append(f"Please fill in the {field}.")
+
+    # Coordinates are optional; if given, they must be numbers on the map.
+    values["latitude"] = values["longitude"] = None
+    lat, lng = form.get("latitude", "").strip(), form.get("longitude", "").strip()
+    if lat or lng:
+        try:
+            values["latitude"], values["longitude"] = float(lat), float(lng)
+            if not (-90 <= values["latitude"] <= 90 and -180 <= values["longitude"] <= 180):
+                raise ValueError
+        except ValueError:
+            errors.append("The map location isn't valid. Click the map to set it.")
+
+    values.update(hours_form_values(values["hours_json"], form))  # to redisplay what was typed
+    return values, errors
 
 
-@app.errorhandler(429)
-def too_many(error):
-    return _error_page(429, _("Slow down"), getattr(error, "description", None)
-                       or _("Too many attempts. Please wait a few minutes and try again."))
+def hours_form_values(hours_json, form=None):
+    """Values for the hours part of the form: what was just typed (form),
+    or else what's stored (hours_json)."""
+    if form is not None:
+        values = {"hours_mode": form.get("hours_mode", "unknown")}
+        for day in hours.DAYS:
+            values[f"{day}_open"] = form.get(f"{day}_open", "")
+            values[f"{day}_close"] = form.get(f"{day}_close", "")
+        return values
+    schedule = hours.load(hours_json)
+    if schedule is None:
+        return {"hours_mode": "unknown"}
+    if schedule.get("always"):
+        return {"hours_mode": "always"}
+    values = {"hours_mode": "weekly"}
+    for day in hours.DAYS:
+        if schedule.get(day):
+            values[f"{day}_open"], values[f"{day}_close"] = schedule[day]
+    return values
 
 
-@app.errorhandler(500)
-def server_error(error):
-    return _error_page(500, _("Something went wrong"),
-                       _("Sorry, that didn't work. Please try again in a moment."))
+def form_values_from_row(row):
+    """A database row as values for the form."""
+    values = dict(row)
+    values.update(hours_form_values(row["hours_json"]))
+    return values
+
+
+# ---- Admin: logging in ------------------------------------------------------------
+
+def admin_required(view):
+    """Put @admin_required above a page to make it admin-only. Visitors who
+    aren't logged in are sent to the login page instead."""
+    @functools.wraps(view)
+    def wrapped(*args, **kwargs):
+        if "user_id" not in session:
+            return redirect(url_for("login"))
+        return view(*args, **kwargs)
+    return wrapped
+
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    if request.method == "POST":
+        user = get_db().execute("SELECT * FROM users WHERE username = ?",
+                                (request.form.get("username", ""),)).fetchone()
+        # The database only has a hash of the password. check_password_hash
+        # hashes what was typed the same way and compares the two.
+        if user and check_password_hash(user["password_hash"], request.form.get("password", "")):
+            session.clear()
+            session["user_id"] = user["id"]   # stored in a signed cookie
+            return redirect(url_for("admin_suggestions"))
+        flash("Wrong username or password.", "error")
+    return render_template("login.html")
+
+
+@app.route("/logout", methods=["POST"])
+def logout():
+    session.clear()
+    return redirect(url_for("home"))
+
+
+@app.cli.command("set-password")
+def set_password():
+    """Change the admin password:  flask --app app set-password"""
+    import getpass
+    password = getpass.getpass("New password for 'administrator': ")
+    db = get_db()
+    db.execute("UPDATE users SET password_hash = ? WHERE username = 'administrator'",
+               (generate_password_hash(password),))
+    db.commit()
+    print("Password changed.")
+
+
+# ---- Admin: fridges ---------------------------------------------------------------
+
+@app.route("/admin/fridges/new", methods=["GET", "POST"])
+@admin_required
+def add_fridge():
+    if request.method == "POST":
+        values, errors = read_fridge_form(request.form)
+        if not errors:
+            fridge_id = insert_fridge(values)
+            flash(f"Added {values['name']}.")
+            return redirect(url_for("fridge_page", fridge_id=fridge_id))
+        for error in errors:
+            flash(error, "error")
+        return render_template("fridge_form.html", fridge=values, mode="add")
+    return render_template("fridge_form.html", fridge=EMPTY_FRIDGE, mode="add")
+
+
+@app.route("/admin/fridges/<int:fridge_id>/edit", methods=["GET", "POST"])
+@admin_required
+def edit_fridge(fridge_id):
+    db = get_db()
+    fridge = db.execute("SELECT * FROM fridges WHERE id = ?", (fridge_id,)).fetchone()
+    if fridge is None:
+        abort(404)
+    if request.method == "POST":
+        values, errors = read_fridge_form(request.form)
+        if not errors:
+            db.execute(
+                "UPDATE fridges SET name = ?, address = ?, neighborhood = ?, city = ?, hours_json = ?,"
+                " cost = ?, id_requirement = ?, immigration_check = ?, notes = ?, contact = ?,"
+                " latitude = ?, longitude = ?, last_verified = date('now') WHERE id = ?",
+                [values[c] for c in FRIDGE_FIELDS] + [fridge_id])
+            db.commit()
+            flash("Saved.")
+            return redirect(url_for("fridge_page", fridge_id=fridge_id))
+        for error in errors:
+            flash(error, "error")
+        return render_template("fridge_form.html", fridge={**values, "id": fridge_id}, mode="edit")
+    return render_template("fridge_form.html", fridge=form_values_from_row(fridge), mode="edit")
+
+
+@app.route("/admin/fridges/<int:fridge_id>/delete", methods=["POST"])
+@admin_required
+def delete_fridge(fridge_id):
+    db = get_db()
+    db.execute("DELETE FROM fridges WHERE id = ?", (fridge_id,))   # its reviews go too (CASCADE)
+    db.commit()
+    flash("Fridge deleted.")
+    return redirect(url_for("fridge_list"))
+
+
+def insert_fridge(values):
+    """Save a new fridge and return its id."""
+    db = get_db()
+    cursor = db.execute(
+        "INSERT INTO fridges (name, address, neighborhood, city, hours_json, cost, id_requirement,"
+        " immigration_check, notes, contact, latitude, longitude, last_verified)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, date('now'))",
+        [values[c] for c in FRIDGE_FIELDS])
+    db.commit()
+    return cursor.lastrowid
+
+
+# ---- Admin: suggestions and reviews ----------------------------------------------
+
+@app.route("/admin/suggestions")
+@admin_required
+def admin_suggestions():
+    suggestions = get_db().execute("SELECT * FROM suggestions ORDER BY id").fetchall()
+    return render_template("admin_suggestions.html", suggestions=suggestions)
+
+
+@app.route("/admin/suggestions/<int:suggestion_id>", methods=["GET", "POST"])
+@admin_required
+def review_suggestion(suggestion_id):
+    """Show a suggestion in the fridge form so the admin can fix anything,
+    then approve it (copy it into fridges, delete the suggestion)."""
+    db = get_db()
+    suggestion = db.execute("SELECT * FROM suggestions WHERE id = ?", (suggestion_id,)).fetchone()
+    if suggestion is None:
+        abort(404)
+    if request.method == "POST":
+        values, errors = read_fridge_form(request.form)
+        if not errors:
+            fridge_id = insert_fridge(values)
+            db.execute("DELETE FROM suggestions WHERE id = ?", (suggestion_id,))
+            db.commit()
+            flash(f"Approved {values['name']}. It's now on the site.")
+            return redirect(url_for("fridge_page", fridge_id=fridge_id))
+        for error in errors:
+            flash(error, "error")
+        return render_template("fridge_form.html", fridge={**values, "id": suggestion_id}, mode="review")
+    return render_template("fridge_form.html", fridge=form_values_from_row(suggestion), mode="review")
+
+
+@app.route("/admin/suggestions/<int:suggestion_id>/deny", methods=["POST"])
+@admin_required
+def deny_suggestion(suggestion_id):
+    db = get_db()
+    db.execute("DELETE FROM suggestions WHERE id = ?", (suggestion_id,))
+    db.commit()
+    flash("Suggestion deleted.")
+    return redirect(url_for("admin_suggestions"))
+
+
+@app.route("/admin/reviews/<int:review_id>/delete", methods=["POST"])
+@admin_required
+def delete_review(review_id):
+    db = get_db()
+    review = db.execute("SELECT fridge_id FROM reviews WHERE id = ?", (review_id,)).fetchone()
+    if review is None:
+        abort(404)
+    db.execute("DELETE FROM reviews WHERE id = ?", (review_id,))
+    db.commit()
+    flash("Review deleted.")
+    return redirect(url_for("fridge_page", fridge_id=review["fridge_id"]))
 
 
 if __name__ == "__main__":
-    # Debug mode runs an interactive debugger that can execute code, so it's
-    # off unless FLASK_DEBUG=1, and the server only listens on this computer.
-    app.run(debug=os.environ.get("FLASK_DEBUG") == "1", host="127.0.0.1")
+    app.run(debug=False)

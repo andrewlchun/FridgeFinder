@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Suggestions · FridgeFinder{% endblock %}
+{% block content %}
+<section class="page">
+  <h1>Suggested fridges</h1>
+  <p class="muted">Open a suggestion to check the details, then approve or deny it.</p>
+  {% for s in suggestions %}
+    <a class="card row-card" href="{{ url_for('review_suggestion', suggestion_id=s['id']) }}">
+      <div>
+        <h2>{{ s['name'] }}</h2>
+        <p>{{ s['address'] }}, {{ s['city'] }}</p>
+      </div>
+      <span class="muted">Sent {{ s['created_at'][:10] }} · Review →</span>
+    </a>
+  {% else %}
+    <p class="empty">No suggestions waiting.</p>
+  {% endfor %}
+</section>
+{% endblock %}

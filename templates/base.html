@@ -1,4 +1,29 @@
-{# Every page extends this layout: it fills in the "title" and "content" blocks. #}
+{#
+  HOW THE TEMPLATES WORK
+  These files are HTML with extra instructions for Jinja, the template
+  language Flask uses. Flask runs the instructions on the server, then sends
+  the finished HTML to the browser. Three kinds of markers:
+    {{ something }}            print a value, e.g. {{ fridge['name'] }}.
+                               Jinja automatically "escapes" printed text, so
+                               a name containing <script> shows up as plain
+                               text instead of running as code.
+    {% if ... %} ... {% endif %}           a condition, like Python's if
+    {% for x in list %} ... {% endfor %}   a loop, like Python's for
+    a comment: starts with an opening brace and a hash sign, ends with a
+                               hash sign and a closing brace (like this
+                               block), and is never sent to the browser
+  The variables come from the render_template(...) call in app.py, plus the
+  ones every page gets from template_helpers() in app.py (COSTS, logged_in, ...).
+
+  url_for('fridge_list') builds the address of a page from its function's
+  name in app.py ("/fridges"), so addresses are written in only one place.
+
+  TEMPLATE INHERITANCE
+  This file is the layout shared by every page: the header, the menu, the
+  messages and the footer. Other pages start with {% extends "base.html" %}
+  and only fill in the "blocks" below ({% block content %} etc.) with their
+  own HTML. A block a page doesn't fill in keeps what's written here.
+#}
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -16,9 +41,12 @@
       <a href="{{ url_for('fridge_list') }}">Find a Fridge</a>
       <a href="{{ url_for('suggest') }}">Suggest a fridge</a>
       <a href="{{ url_for('about') }}">About</a>
+      {# The admin links only appear when an admin is logged in. #}
       {% if logged_in %}
         <a href="{{ url_for('add_fridge') }}">+ Add fridge</a>
         <a href="{{ url_for('admin_suggestions') }}">Suggestions</a>
+        {# Logging out changes something (the session), so it's a small form
+           sent with POST rather than a plain link. #}
         <form class="inline" method="post" action="{{ url_for('logout') }}">
           <button type="submit" class="link">Log out</button>
         </form>
@@ -27,7 +55,11 @@
   </header>
 
   <main>
-    {# Messages from flash() in app.py, shown once on the next page. #}
+    {# Messages from flash() in app.py, shown once on the next page.
+       get_flashed_messages gives a list of (category, message) pairs, and the
+       loop unpacks each pair into two variables, like Python's
+       `for category, message in pairs:`. The category ("error" or the
+       default "message") becomes a CSS class, so errors show up in red. #}
     {% for category, message in get_flashed_messages(with_categories=true) %}
       <div class="flash {{ category }}">{{ message }}</div>
     {% endfor %}

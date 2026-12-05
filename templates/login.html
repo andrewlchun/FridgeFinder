@@ -3,6 +3,9 @@
 {% block content %}
 <section class="page narrow">
   <h1>Admin login</h1>
+  {# No action="..." means the form is sent back to this same address
+     (/login), where login() in app.py checks it. type="password" hides
+     what's typed. #}
   <form class="form" method="post">
     <label>Username <input type="text" name="username" required autofocus></label>
     <label>Password <input type="password" name="password" required></label>

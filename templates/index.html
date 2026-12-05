@@ -10,6 +10,7 @@
     <input type="text" name="q" placeholder="Search a name, street, or neighborhood" aria-label="Search">
     <select name="city" aria-label="City">
       <option value="">All cities</option>
+      {# One <option> per city: the loop repeats the HTML between for and endfor. #}
       {% for c in cities %}<option value="{{ c }}">{{ c }}</option>{% endfor %}
     </select>
     <button type="submit">Find a fridge</button>

@@ -4,6 +4,9 @@
 <section class="page">
   <h1>Suggested fridges</h1>
   <p class="muted">Open a suggestion to check the details, then approve or deny it.</p>
+  {# One card per waiting suggestion, oldest first. Each links to the review
+     page (review_suggestion in app.py). The {% else %} part of the loop shows
+     when the list is empty. #}
   {% for s in suggestions %}
     <a class="card row-card" href="{{ url_for('review_suggestion', suggestion_id=s['id']) }}">
       <div>

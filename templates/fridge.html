@@ -5,6 +5,8 @@
 <section class="page">
   <a href="{{ url_for('fridge_list') }}">← All fridges</a>
   <h1>{{ fridge['name'] }}</h1>
+  {# open_now is True, False or None (hours unknown). Only True and False
+     show a badge. {{ a if condition else b }} works like in Python. #}
   {% if open_now %}<p class="badge open">{{ "Open 24/7" if always_open else "Open now" }}</p>
   {% elif open_now == false %}<p class="badge closed">Closed now</p>{% endif %}
 
@@ -12,6 +14,9 @@
     <p><strong>Address:</strong> {{ fridge['address'] }},
        {% if fridge['neighborhood'] %}{{ fridge['neighborhood'] }}, {% endif %}{{ fridge['city'] }}, MA</p>
 
+    {# weekly (from hours.weekly in hours.py) is a list of (day, time) pairs.
+       It's empty when the hours are 24/7 or unknown, so one of the other
+       two lines is shown instead of the table. #}
     {% if weekly %}
       <table class="week">
         {% for day, time in weekly %}<tr><th>{{ day }}</th><td>{{ time }}</td></tr>{% endfor %}
@@ -19,6 +24,8 @@
     {% elif always_open %}<p><strong>Hours:</strong> Open 24 hours, every day</p>
     {% else %}<p><strong>Hours:</strong> Not known</p>{% endif %}
 
+    {# The database stores short codes like "id_required". Looking the code up
+       in the dictionaries from app.py gives the text to show ("ID required"). #}
     <p><strong>Cost:</strong> {{ COSTS[fridge['cost']] }}</p>
     <p><strong>ID:</strong> {{ ID_RULES[fridge['id_requirement']] }}</p>
     <p><strong>Immigration status:</strong> {{ IMMIGRATION[fridge['immigration_check']] }}</p>
@@ -26,7 +33,10 @@
     {% if fridge['contact'] %}<p><strong>Contact:</strong> {{ fridge['contact'] }}</p>{% endif %}
     <p class="muted">{% if fridge['last_verified'] %}Last verified {{ fridge['last_verified'] }}{% else %}Not verified yet{% endif %}</p>
 
-    {# Google Maps opens directions to the pin (or the address, if there's no pin). #}
+    {# Google Maps opens directions to the pin (or the address, if there's no pin).
+       {% set %} creates a variable inside the template; ~ joins pieces of text
+       together (like + for strings in Python). |urlencode makes the text safe
+       to put in a web address (a space becomes %20, and so on). #}
     {% if fridge['latitude'] is not none %}{% set where = fridge['latitude'] ~ ',' ~ fridge['longitude'] %}
     {% else %}{% set where = fridge['address'] ~ ', ' ~ fridge['city'] ~ ', MA' %}{% endif %}
     <a class="button" target="_blank" rel="noopener"
@@ -36,6 +46,8 @@
   {% if logged_in %}
     <div class="admin-actions">
       <a class="button secondary" href="{{ url_for('edit_fridge', fridge_id=fridge['id']) }}">Edit</a>
+      {# onsubmit runs a little JavaScript before the form is sent: confirm()
+         shows an OK/Cancel box, and returning false (Cancel) stops the form. #}
       <form class="inline" method="post" action="{{ url_for('delete_fridge', fridge_id=fridge['id']) }}"
             onsubmit="return confirm('Delete this fridge and its reviews?');">
         <button type="submit" class="danger">Delete</button>
@@ -44,9 +56,14 @@
   {% endif %}
 
   <h2>Reviews</h2>
+  {# One box per review (newest first; app.py sorted them). #}
   {% for r in reviews %}
     <div class="review">
       <strong>{{ r['author_name'] or "Anonymous" }}</strong>
+      {# Stars, the same trick as Python: "★" * 4 repeats the character 4 times.
+         A rating of 4 shows four filled stars, then 5 - 4 = 1 empty star.
+         created_at is "2026-12-05 14:30:00"; [:10] keeps the first 10
+         characters, just the date. #}
       {% if r['rating'] %}<span class="stars">{{ "★" * r['rating'] }}{{ "☆" * (5 - r['rating']) }}</span>{% endif %}
       <span class="muted">{{ r['created_at'][:10] }}</span>
       <p>{{ r['body'] }}</p>
@@ -70,6 +87,7 @@
       <label>Rating (optional)
         <select name="rating">
           <option value="">No rating</option>
+          {# Options from 5 stars down to 1. Each sends its number as the rating. #}
           {% for n in [5, 4, 3, 2, 1] %}<option value="{{ n }}">{{ "★" * n }}</option>{% endfor %}
         </select>
       </label>

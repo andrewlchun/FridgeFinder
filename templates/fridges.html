@@ -13,16 +13,23 @@
       <input type="text" name="q" value="{{ search }}" placeholder="Search a name, street, or neighborhood" aria-label="Search">
       <select name="city" aria-label="City">
         <option value="">All cities</option>
+        {# One option per city. The one matching the current filter gets the
+           word "selected", so the dropdown keeps showing the visitor's choice. #}
         {% for c in cities %}<option value="{{ c }}" {% if c == city %}selected{% endif %}>{{ c }}</option>{% endfor %}
       </select>
       <select name="cost" aria-label="Cost">
         <option value="">Any cost</option>
+        {# Loop over the COSTS dictionary from app.py. .items() gives
+           (value, label) pairs, as in Python. The "if" at the end skips
+           "unknown": you can't filter for "not sure". #}
         {% for value, label in COSTS.items() if value != "unknown" %}
           <option value="{{ value }}" {% if value == cost %}selected{% endif %}>{{ label }}</option>
         {% endfor %}
       </select>
     </div>
     <div class="filter-row">
+      {# A ticked box sends name=1 (e.g. open_now=1); an unticked one sends
+         nothing. "checked" keeps the box ticked after filtering. #}
       <label class="check"><input type="checkbox" name="open_now" value="1" {% if open_now %}checked{% endif %}> Open now</label>
       <label class="check"><input type="checkbox" name="no_id" value="1" {% if no_id %}checked{% endif %}> No ID required</label>
       <label class="check"><input type="checkbox" name="no_immigration" value="1" {% if no_immigration %}checked{% endif %}> No immigration status questions</label>
@@ -31,17 +38,25 @@
     </div>
   </form>
 
-  {# The map. static/map.js reads the pins from the JSON below and draws them. #}
+  {# The map. static/map.js reads the pins from the JSON below and draws them.
+     The |tojson "filter" turns the Python list of pins into JSON text that
+     JavaScript can read (and makes it safe to put inside the page).
+     type="application/json" means the browser treats it as data, not code. #}
   <div id="fridge-map" class="map"></div>
   <script type="application/json" id="pins">{{ pins|tojson }}</script>
 
   <p class="muted">{{ fridges|length }} found</p>
   <div class="cards">
+    {# One card per fridge. Each card is a link to that fridge's page. #}
     {% for f in fridges %}
       <a class="card" href="{{ url_for('fridge_page', fridge_id=f['id']) }}">
         <h2>{{ f['name'] }}</h2>
         <p>{{ f['address'] }}</p>
         <p class="muted">{% if f['neighborhood'] %}{{ f['neighborhood'] }}, {% endif %}{{ f['city'] }}</p>
+        {# Small labels. open_status (from app.py) maps each fridge's id to
+           True / False / None. We test "== false" rather than "not ..." so
+           None (hours unknown) shows no label at all, instead of "Closed now".
+           The other labels only appear when we actually know the answer. #}
         <div class="tags">
           {% if open_status[f['id']] %}<span class="tag open">Open now</span>
           {% elif open_status[f['id']] == false %}<span class="tag closed">Closed now</span>{% endif %}
@@ -52,6 +67,8 @@
           {% elif f['immigration_check'] == 'yes' %}<span class="tag warn">Asks immigration status</span>{% endif %}
         </div>
       </a>
+    {# Jinja's for loop can have an {% else %}: it's used when the list was
+       empty, i.e. no fridge matched the filters. #}
     {% else %}
       <p class="empty">Nothing matches. <a href="{{ url_for('fridge_list') }}">Clear the filters</a>.</p>
     {% endfor %}
